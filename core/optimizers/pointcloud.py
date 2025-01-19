@@ -390,12 +390,12 @@ class PointCloudOptimizerDigiTwin:
         # Load mesh and point cloud
         # Adjust based on your file format
         point_cloud = obj_to_torch_tensor_pointcloud(
-            obj_target_scene_path, num_points=10000
+            obj_target_scene_path, num_points=1000
         )  # Adjust based on your data
         self.mesh_nr_ = len(obj_mesh_paths)
         self.pc_ = point_cloud
         self.mesh_pcs_ = [
-            obj_to_torch_tensor_pointcloud(mesh_path=m, num_points=10000, device=self.device)
+            obj_to_torch_tensor_pointcloud(mesh_path=m, num_points=1000, device=self.device)
             for m in obj_mesh_paths
         ]
 
@@ -419,7 +419,7 @@ class PointCloudOptimizerDigiTwin:
 
         initial_guesses_nr = int(initial_guesses.shape[0] / len(obj_mesh_paths))
         # Create an optimizer for all initial guesses
-        optimizer = optim.Adam([initial_guesses], lr=1e-2)
+        optimizer = optim.Adam([initial_guesses], lr=1e-1)
 
         point_cloud_tensor = torch.tensor(point_cloud, dtype=torch.float32)
 

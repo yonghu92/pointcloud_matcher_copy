@@ -67,8 +67,10 @@ if __name__ == "__main__":
     params, loss = pco.fit_batch_m(
         obj_mesh_paths=piece_sources,
         obj_target_scene_path=target_scene_path,
-        epochs=20,
-        initial_guesses_nr=10,
+        epochs=1000,
+        initial_guesses_nr=20,
     )
 
     print(f"Found at {params}")
+    with open("logs/log.txt", "w+") as f:
+        f.write(f"{params}")
