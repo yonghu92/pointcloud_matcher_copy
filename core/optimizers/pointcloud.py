@@ -181,6 +181,13 @@ class PointCloudOptimizerDigiTwin:
         )
         return distances
 
+    def loss_fn_bid(self, mesh_points, point_cloud):
+        # mesh_points = obj_to_pkl2(mesh)
+        # print('MESH POINTS SHAPE:',mesh_points.shape)
+
+        distances, _ = chamfer_distance(mesh_points.unsqueeze(0), point_cloud.unsqueeze(0))
+        return distances
+
     def check_(self, params, path, show_pkl=False):
         mesh = self.mesh_
         point_cloud = self.pc_
@@ -386,6 +393,7 @@ class PointCloudOptimizerDigiTwin:
         disp_=True,
         initial_guesses_nr=20,
         initial_guesses=None,
+        separate_loss=True,
     ):
         # Load mesh and point cloud
         # Adjust based on your file format
@@ -393,15 +401,17 @@ class PointCloudOptimizerDigiTwin:
             obj_target_scene_path, num_points=1000
         )  # Adjust based on your data
         self.mesh_nr_ = len(obj_mesh_paths)
+        scaling_factor = 0.001
+        point_cloud = scaling_factor * point_cloud
         self.pc_ = point_cloud
         self.mesh_pcs_ = [
-            obj_to_torch_tensor_pointcloud(mesh_path=m, num_points=1000, device=self.device)
+            obj_to_torch_tensor_pointcloud(
+                mesh_path=m, num_points=1000, device=self.device, scale=scaling_factor
+            )
             for m in obj_mesh_paths
         ]
 
-        scaling_factor = 0.001
-        self.mesh_pc_ = [x * scaling_factor for x in self.mesh_pcs_]
-        self.pc_ = scaling_factor * self.pc_
+        # self.mesh_pcs_ = [x * scaling_factor for x in self.mesh_pcs_]
 
         print(initial_guesses)
         if initial_guesses == None:
@@ -440,10 +450,19 @@ class PointCloudOptimizerDigiTwin:
                     transformed_meshes.append(transformed_mesh)
 
             # Calculate the loss for each transformed mesh
+            # loss_batch = torch.stack(
+            #     [self.loss_fn(tm, point_cloud_tensor) for tm in transformed_meshes]
+            # )
+
+            # total_loss = loss_batch.sum()  # Sum the losses for optimization
+
             loss_batch = torch.stack(
-                [self.loss_fn(tm, point_cloud_tensor) for tm in transformed_meshes]
+                [
+                    self.loss_fn_bid(torch.cat(transformed_meshes), point_cloud_tensor)
+                    for _ in transformed_meshes
+                ]
             )
-            total_loss = loss_batch.sum()  # Sum the losses for optimization
+            total_loss = loss_batch.sum() / len(transformed_meshes)
 
             # Backpropagate
             total_loss.backward()
@@ -455,7 +474,7 @@ class PointCloudOptimizerDigiTwin:
             losses.append(loss_batch.detach())
 
         # Convert losses to a tensor and select the best 5
-
+        # return initial_guesses.detach().numpy(), losses
         losses = torch.stack(losses).min(dim=0)[0]  # Min loss across epochs for each initial guess
         splt = torch.split(losses, split_size_or_sections=initial_guesses_nr)
         print(splt)
@@ -502,8 +521,7 @@ class PointCloudOptimizerDigiTwin:
                 else:
                     _transformed_mesh = torch.cat([_transformed_mesh, _transformed_mesh2])
 
-            half_idx = _transformed_mesh.size(0) // 2  # Index to split
-            # _transformed_mesh[:half_idx] /= scaling_factor
+            _transformed_mesh /= scaling_factor
             self.pc_ /= scaling_factor
             visualize_pkl_tensor(_transformed_mesh, show=False)
             visualize_pkl_tensor(self.pc_, show=False)

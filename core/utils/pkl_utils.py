@@ -64,7 +64,7 @@ def obj_to_pkl_save(obj_path: str, pkl_path: str, disp=False):
 import pyvista as pv  # Assuming pyvista or another point cloud tool if needed
 
 
-def obj_to_torch_tensor_pointcloud(mesh_path, num_points=1.0, device=None):
+def obj_to_torch_tensor_pointcloud(mesh_path, num_points=1.0, device=None, scale=1):
     """
     Convert an OBJ mesh file into a point cloud represented as a torch tensor.
     The number of points is determined by the specified density (points per unit surface area).
@@ -91,4 +91,4 @@ def obj_to_torch_tensor_pointcloud(mesh_path, num_points=1.0, device=None):
     points, _ = trimesh.sample.sample_surface(mesh, num_points)
 
     # Return points as a torch tensor
-    return torch.tensor(points, dtype=torch.float32, requires_grad=True).to(device)
+    return torch.tensor(scale * points, dtype=torch.float32, requires_grad=True).to(device)

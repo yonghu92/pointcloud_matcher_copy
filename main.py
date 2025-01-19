@@ -67,7 +67,7 @@ if __name__ == "__main__":
     params, loss = pco.fit_batch_m(
         obj_mesh_paths=piece_sources,
         obj_target_scene_path=target_scene_path,
-        epochs=1000,
+        epochs=500,
         initial_guesses_nr=20,
     )
 
