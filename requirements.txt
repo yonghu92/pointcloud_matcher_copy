@@ -1,0 +1,10 @@
+pygltflib
+pythreejs
+pyvista
+numpy
+cadquery
+vtk
+torch
+trimesh
+rich
+opencv-python
