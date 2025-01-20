@@ -218,10 +218,10 @@ class PointCloudOptimizerDigiTwin:
         # print(params)
         # Create transformation matrices
         transf = (
-            RotateAxisAngle(rx, axis="X", degrees=False)
+            Translate(tx, ty, tz)
+            .rotate_axis_angle(rx, axis="X", degrees=False)
             .rotate_axis_angle(ry, axis="Y", degrees=False)
             .rotate_axis_angle(rz, axis="Z", degrees=False)
-            .translate(tx, ty, tz)
         )
 
         verts = mesh.verts_packed()

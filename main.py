@@ -67,11 +67,16 @@ if __name__ == "__main__":
     params, loss = pco.fit_batch_m(
         obj_mesh_paths=piece_sources,
         obj_target_scene_path=target_scene_path,
-        epochs=500,
-        initial_guesses_nr=20,
-        density=500,
+        epochs=1,
+        initial_guesses_nr=5,
+        density=100,
     )
+    from rich import print
 
     print(f"Found at {params}")
     with open("logs/log.txt", "w+") as f:
         f.write(f"{params}")
+    print(len(params), len(params[0]), len(params[0][0]))
+    import matplotlib.pyplot as plt
+
+    plt.show()
