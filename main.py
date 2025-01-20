@@ -69,6 +69,7 @@ if __name__ == "__main__":
         obj_target_scene_path=target_scene_path,
         epochs=500,
         initial_guesses_nr=20,
+        density=500,
     )
 
     print(f"Found at {params}")

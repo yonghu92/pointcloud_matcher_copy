@@ -21,17 +21,19 @@ def scale_pointcloud(pointcloud, scale_factor):
     return pointcloud * scale_factor
 
 
-def visualize_pkl_tensor(points, show=False):
+def visualize_pkl_tensor(points, show=False, filename="pc.png"):
     points = points.detach().numpy()
     fig = plt.figure()
     ax = fig.add_subplot(111, projection="3d")
-    ax.scatter(points[:, 0], points[:, 1], points[:, 2], s=1)
+    ax.scatter(points[:, 0], points[:, 2], points[:, 1], s=1)
     ax.set_box_aspect([1, 1, 1])
     ax.set_xlim(-150, 150)
     ax.set_ylim(-150, 150)
     ax.set_zlim(-150, 150)
     if show:
         plt.show()
+    plt.savefig(filename, dpi=300, bbox_inches="tight")
+    plt.close(fig)
 
 
 def load_point_cloud(filename):

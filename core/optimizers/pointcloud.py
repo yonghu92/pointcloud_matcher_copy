@@ -168,6 +168,7 @@ class PointCloudOptimizerDigiTwin:
             torch.cuda.set_device(device)
         else:
             device = torch.device("cpu")
+        print(device)
 
         # device: CPU/GPU
         self.device = device
@@ -394,19 +395,20 @@ class PointCloudOptimizerDigiTwin:
         initial_guesses_nr=20,
         initial_guesses=None,
         separate_loss=True,
+        density=100,
     ):
         # Load mesh and point cloud
         # Adjust based on your file format
         point_cloud = obj_to_torch_tensor_pointcloud(
-            obj_target_scene_path, num_points=1000
+            obj_target_scene_path, num_points=density
         )  # Adjust based on your data
         self.mesh_nr_ = len(obj_mesh_paths)
-        scaling_factor = 0.001
+        scaling_factor = 0.01
         point_cloud = scaling_factor * point_cloud
         self.pc_ = point_cloud
         self.mesh_pcs_ = [
             obj_to_torch_tensor_pointcloud(
-                mesh_path=m, num_points=1000, device=self.device, scale=scaling_factor
+                mesh_path=m, num_points=density, device=self.device, scale=scaling_factor
             )
             for m in obj_mesh_paths
         ]
@@ -418,10 +420,12 @@ class PointCloudOptimizerDigiTwin:
             # Default initial guesses if none provided
             initial_guesses = torch.cat(
                 [
-                    torch.rand(3, initial_guesses_nr * self.mesh_nr_) * 8.0 - 4.0,
+                    (torch.rand(3, initial_guesses_nr * self.mesh_nr_) * 8.0 - 4.0),
                     torch.rand(3, initial_guesses_nr * self.mesh_nr_) * 8.0 - 4.0,
                 ]
-            ).T  # AICI
+            ).T.to(
+                self.device
+            )  # AICI
             # Convert initial guesses to a tensor
             initial_guesses = torch.tensor(initial_guesses, requires_grad=True)
         else:
@@ -431,7 +435,7 @@ class PointCloudOptimizerDigiTwin:
         # Create an optimizer for all initial guesses
         optimizer = optim.Adam([initial_guesses], lr=1e-1)
 
-        point_cloud_tensor = torch.tensor(point_cloud, dtype=torch.float32)
+        point_cloud_tensor = torch.tensor(point_cloud, dtype=torch.float32).to(self.device)
 
         # Store losses for each guess
         losses = []
@@ -458,8 +462,9 @@ class PointCloudOptimizerDigiTwin:
 
             loss_batch = torch.stack(
                 [
-                    self.loss_fn_bid(torch.cat(transformed_meshes), point_cloud_tensor)
-                    for _ in transformed_meshes
+                    self.loss_fn_bid(point_cloud_tensor, torch.cat(transformed_meshes))
+                    + self.loss_fn(tm, point_cloud_tensor)
+                    for tm in transformed_meshes
                 ]
             )
             total_loss = loss_batch.sum() / len(transformed_meshes)
@@ -523,9 +528,9 @@ class PointCloudOptimizerDigiTwin:
 
             _transformed_mesh /= scaling_factor
             self.pc_ /= scaling_factor
-            visualize_pkl_tensor(_transformed_mesh, show=False)
-            visualize_pkl_tensor(self.pc_, show=False)
-            plt.show()
+            visualize_pkl_tensor(_transformed_mesh.cpu(), show=False)
+            visualize_pkl_tensor(self.pc_.cpu(), show=False, filename="target.png")
+            return top_params, top_losses
 
         return top_params, top_losses
 
