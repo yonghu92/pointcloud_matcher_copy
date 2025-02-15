@@ -12,3 +12,10 @@ pip install -r requirements.txt
 ```sh
 python3 main.py
 ```
+
+To package application, run
+```sh
+./package.sh
+```
+
+and then copy paperYong.zip into https://colab.research.google.com/drive/1NCsgLwqATucfGTXeq-zE_tdnc7lwOdR0?usp=sharing

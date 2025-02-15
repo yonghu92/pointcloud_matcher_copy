@@ -54,6 +54,22 @@ def get_scenes(scenes, src="OBJ"):
 
 
 from core.optimizers import PointCloudOptimizerDigiTwin
+import re
+
+
+def load_params_from_file(file_path):
+    """Load transformation parameters from a text file and convert them to tensors."""
+    with open(file_path, "r") as f:
+        data = f.read()
+
+    # Remove 'device='... occurrences (e.g., device='cuda:0' or device='cpu')
+    data = re.sub(r",?\s*device=['\"]\w+[:\d]*['\"]", "", data)
+
+    # Evaluate string with PyTorch tensor definition
+    params_list = eval(data, {"tensor": torch.tensor})
+
+    return params_list
+
 
 if __name__ == "__main__":
 
@@ -61,15 +77,22 @@ if __name__ == "__main__":
     #     get_scene("3DModel"), scale_factor=1000, output_obj_path=get_scene("SCALED_SCENE")
     # )
     # exit(0)
-    piece_sources = get_sources(["CF125", "CP33", "MB4", "PH1.5E", "TR075"])
+    just_piece_sources = get_sources(["CF125", "CP33", "PH1.5E"])
+    table_sources = get_sources(["MB4"])
+
+    piece_sources = get_sources(["CF125", "CP33", "MB4", "PH1.5E"])
     target_scene_path = get_scene("SCALED_SCENE")
     pco = PointCloudOptimizerDigiTwin()
-    params, loss = pco.fit_batch_m(
-        obj_mesh_paths=piece_sources,
+    params, loss = pco.fit_pieces(
+        table_mesh_path=table_sources[0],
+        obj_mesh_paths=just_piece_sources,
         obj_target_scene_path=target_scene_path,
-        epochs=1,
+        epochs=500,
         initial_guesses_nr=5,
-        density=100,
+        density=3500,
+        separate_loss=True,
+        overlap=False,
+        fix_rotation_only_on_z=True,
     )
     from rich import print
 

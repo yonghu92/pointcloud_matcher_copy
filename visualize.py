@@ -20,7 +20,9 @@ def get_sources(pieces, src="OBJ"):
     return [get_source(x, src) for x in pieces]
 
 
-def transform_combine_and_save(mesh_paths, params_list, output_path, device="cpu"):
+def transform_combine_and_save(
+    mesh_paths, params_list, output_path, device="cpu", fix_rotation_only_on_z=False
+):
     """
     Load, transform, combine multiple meshes, and save to an OBJ file.
 
@@ -40,7 +42,7 @@ def transform_combine_and_save(mesh_paths, params_list, output_path, device="cpu
     transformed_meshes = []
 
     # Scaling factor for meshes
-    scaling_factor = 0.01
+    scaling_factor = 0.1
 
     for mesh_path, params in zip(mesh_paths, params_list):
         # Load mesh
@@ -51,10 +53,14 @@ def transform_combine_and_save(mesh_paths, params_list, output_path, device="cpu
 
         # Apply rotations in Z-Y-X order and translation
         transf = (
-            RotateAxisAngle(rz, axis="Z", degrees=False, device=device)
-            .compose(RotateAxisAngle(ry, axis="Y", degrees=False, device=device))
-            .compose(RotateAxisAngle(rx, axis="X", degrees=False, device=device))
-            .compose(Translate(tx, ty, tz, device=device))
+            (
+                RotateAxisAngle(rz, axis="Z", degrees=False)
+                .rotate_axis_angle(ry, axis="Y", degrees=False)
+                .rotate_axis_angle(rx, axis="X", degrees=False)
+                .translate(tx, ty, tz)
+            )
+            if not fix_rotation_only_on_z
+            else RotateAxisAngle(ry, axis="Y", degrees=False).translate(tx, ty, tz)
         )
 
         # Transform vertices
@@ -106,13 +112,16 @@ def load_params_from_file(file_path):
 
 # Load parameters from file
 file_path = "./logs/log.txt"
+
 params = load_params_from_file(file_path)
 
 # Extract the first set of transformation parameters
 first_params = [x[0] for x in params]
 # Define paths to OBJ files (replace with your actual file paths)
-mesh_paths = get_sources(["CF125", "CP33", "MB4", "PH1.5E", "TR075"])
+mesh_paths = get_sources(["MB4", "CF125", "CP33", "PH1.5E"])
 
 # Call the function with the first set of params and mesh paths
 output_path = "combined_transformed_mesh.obj"
-transform_combine_and_save(mesh_paths, first_params, output_path, device="cpu")
+transform_combine_and_save(
+    mesh_paths, first_params, output_path, device="cpu", fix_rotation_only_on_z=True
+)
