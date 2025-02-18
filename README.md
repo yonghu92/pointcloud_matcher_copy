@@ -1,7 +1,11 @@
+# Digital Twin Pointcloud optimizer
+
+## How to use
+
 Use virtualenv (not venv):
 
 ```sh
-brew install pipx   
+brew install pipx   # on MacOS
 pipx install virtualenv
 virtualenv venv
 source venv/bin/activate
@@ -19,3 +23,10 @@ To package application, run
 ```
 
 and then copy paperYong.zip into https://colab.research.google.com/drive/1NCsgLwqATucfGTXeq-zE_tdnc7lwOdR0?usp=sharing
+
+
+... or use Makefile
+
+```sh
+make help
+```

@@ -569,7 +569,7 @@ class PointCloudOptimizerDigiTwin:
 
             loss_mi = self.loss_fn_bid(point_cloud_tensor, torch.cat(transformed_meshes))
 
-            loss_decay_factor = 2.0
+            loss_decay_factor = 0.5
             loss_overlap = (
                 torch.stack(
                     [
@@ -853,7 +853,7 @@ class PointCloudOptimizerDigiTwin:
         overlap=False,
         fix_rotation_only_on_z=False,
     ):
-        torch.manual_seed(1234)  # for reproductability purposes
+        torch.manual_seed(1234)
 
         if table_mesh_path == None:
             return None, None
