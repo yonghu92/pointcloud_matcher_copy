@@ -868,6 +868,7 @@ class PointCloudOptimizerDigiTwin:
             separate_loss=False,
             density=1000,
             scaling_factor=scaling_factor,
+            # fix_rotation_only_on_z=True,
         )
 
         table_position_and_rotation = top_table_params[0][0]

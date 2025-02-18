@@ -21,7 +21,14 @@ def get_sources(pieces, src="OBJ"):
 
 
 def transform_combine_and_save(
-    mesh_paths, params_list, output_path, device="cpu", fix_rotation_only_on_z=False
+    mesh_paths,
+    params_list,
+    output_path,
+    device="cpu",
+    fix_rotation_only_on_z=False,
+    fix_table_object_z=False,
+    table_object="MB4",
+    scaling_factor=0.1,
 ):
     """
     Load, transform, combine multiple meshes, and save to an OBJ file.
@@ -31,7 +38,10 @@ def transform_combine_and_save(
         params_list (list of torch.Tensor): List of 1x6 tensors (tx, ty, tz, rx, ry, rz).
         output_path (str): Path to save the combined mesh as an OBJ file.
         device (str): Device to perform computation ('cpu' or 'cuda').
-
+        fix_rotation_only_on_z (bool): if rotation for should be fixed for all outside of table obj
+        fix_table_object_z (bool): same but for table
+        table_object (str): name of the table object, dfacults fo "MB4"
+        scaling_factor (float): the same scaling factor used in PointCloudOptimizerDigitalTwin.fit_*
     Returns:
         None
     """
@@ -42,7 +52,6 @@ def transform_combine_and_save(
     transformed_meshes = []
 
     # Scaling factor for meshes
-    scaling_factor = 0.1
 
     for mesh_path, params in zip(mesh_paths, params_list):
         # Load mesh
@@ -59,7 +68,7 @@ def transform_combine_and_save(
                 .rotate_axis_angle(rx, axis="X", degrees=False)
                 .translate(tx, ty, tz)
             )
-            if not fix_rotation_only_on_z
+            if (not fix_rotation_only_on_z or (table_object in mesh_path))
             else RotateAxisAngle(ry, axis="Y", degrees=False).translate(tx, ty, tz)
         )
 

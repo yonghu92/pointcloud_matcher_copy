@@ -1,4 +1,4 @@
-zip -FSr paperYong.zip core logs reports small_model .gitignore install.sh main.py README.md requirements.txt visualize.py package.sh
+zip -FSr paperYong.zip Makefile core logs reports small_model .gitignore install.sh main.py README.md requirements.txt visualize.py package.sh
 echo
 echo "======================================"
 echo "• Done!"
