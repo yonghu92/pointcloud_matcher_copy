@@ -1,3 +1,4 @@
 vvenv/
 venv/
-*.png
+/*.png
+combined_transformed_mesh.obj
