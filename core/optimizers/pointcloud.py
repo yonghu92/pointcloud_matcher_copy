@@ -853,6 +853,8 @@ class PointCloudOptimizerDigiTwin:
         overlap=False,
         fix_rotation_only_on_z=False,
     ):
+        torch.manual_seed(1234)  # for reproductability purposes
+
         if table_mesh_path == None:
             return None, None
 
