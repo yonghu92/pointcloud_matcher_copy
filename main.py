@@ -89,10 +89,12 @@ if __name__ == "__main__":
         obj_target_scene_path=target_scene_path,
         epochs=500,
         initial_guesses_nr=5,
-        density=3500,
+        density=1700,
         separate_loss=True,
-        overlap=False,
+        overlap=True,
         fix_rotation_only_on_z=True,
+        further_fit=True,
+        fit_how_many=5,
     )
     from rich import print
 
