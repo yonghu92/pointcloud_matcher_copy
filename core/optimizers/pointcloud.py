@@ -79,6 +79,7 @@ from core.utils.pkl_utils import (
     scale_pointcloud,
 )
 from core.utils.mask_pointcloud_utils import remove_table_from_scene, remove_below_table_from_scene
+from core.utils.losses import laplacian_loss_noneq
 
 
 def rotation_matrix_from_zxy_rad_torch(zxy_deg):
@@ -184,6 +185,13 @@ class PointCloudOptimizerDigiTwin:
         )
         return distances
 
+    def loss_fn_laplacian(self, mesh_points, point_cloud, k=20):
+        # mesh_points = obj_to_pkl2(mesh)
+        # print('MESH POINTS SHAPE:',mesh_points.shape)
+
+        l = laplacian_loss_noneq(mesh_points, point_cloud, k=k)
+        return l
+
     def loss_fn_bid(self, mesh_points, point_cloud):
         # mesh_points = obj_to_pkl2(mesh)
         # print('MESH POINTS SHAPE:',mesh_points.shape)
@@ -238,23 +246,43 @@ class PointCloudOptimizerDigiTwin:
 
         return transformed_mesh
 
-    def transform_pc(self, pc, params, sz=1, fix_rotation_only_on_z=False):
+    def transform_pc(
+        self, pc, params, sz=1, fix_rotation_only_on_z=False, regress_only_rotation=False
+    ):
         # Extract parameters
         tx, ty, tz, rx, ry, rz = params
         # print(params)
         # Create transformation matrices
+        # mean_pc = torch.mean(pc, 0)
+        # mtx, mty, mtz = mean_pc
+
+        mtx, mty, mtz = None, None, None
+
+        if regress_only_rotation:
+            mtx = tx.detach()
+            mty = ty.detach()
+            mtz = tz.detach()
+
         transf = (
             (
-                RotateAxisAngle(rz, axis="Z", degrees=False)
-                .rotate_axis_angle(ry, axis="Y", degrees=False)
-                .rotate_axis_angle(rx, axis="X", degrees=False)
+                (
+                    RotateAxisAngle(rz, axis="Z", degrees=False)
+                    .rotate_axis_angle(ry, axis="Y", degrees=False)
+                    .rotate_axis_angle(rx, axis="X", degrees=False)
+                    .translate(tx, ty, tz)
+                    .scale(sz, sz, sz)
+                )
+                if not fix_rotation_only_on_z
+                else RotateAxisAngle(ry, axis="Y", degrees=False)
                 .translate(tx, ty, tz)
                 .scale(sz, sz, sz)
             )
-            if not fix_rotation_only_on_z
-            else RotateAxisAngle(ry, axis="Y", degrees=False)
-            .translate(tx, ty, tz)
-            .scale(sz, sz, sz)
+            if not regress_only_rotation
+            else (
+                RotateAxisAngle(ry, axis="Y", degrees=False)
+                .translate(mtx, mty, mtz)
+                .scale(sz, sz, sz)
+            )
         )
 
         # Apply transformations
@@ -312,176 +340,6 @@ class PointCloudOptimizerDigiTwin:
 
         return (params, loss)
 
-    # def fit_batch(
-    #     self,
-    #     obj_mesh_path,
-    #     obj_target_scene_path,
-    #     epochs=10,
-    #     disp_=True,
-    #     initial_guesses_nr=20,
-    #     initial_guesses=None,
-    # ):
-    #     # Load mesh and point cloud
-    #     mesh = load_objs_as_meshes([obj_mesh_path])  # Adjust based on your file format
-    #     point_cloud = obj_to_torch_tensor_pointcloud(
-    #         obj_target_scene_path
-    #     )  # Adjust based on your data
-
-    #     self.mesh_ = mesh
-    #     self.pc_ = point_cloud
-    #     self.mesh_pc_ = obj_to_torch_tensor_pointcloud(
-    #         mesh_path=mesh, num_points=1000, device=self.device
-    #     )
-
-    #     if initial_guesses == None:
-    #         # Default initial guesses if none provided
-    #         initial_guesses = torch.rand(6, initial_guesses_nr).T * 8 - 4  # AICI
-    #         # Convert initial guesses to a tensor
-    #         initial_guesses = torch.tensor(initial_guesses, requires_grad=True)
-    #     else:
-    #         initial_guesses = torch.tensor(initial_guesses, requires_grad=True)
-
-    #     initial_guesses_nr = initial_guesses.shape[0]
-    #     # Create an optimizer for all initial guesses
-    #     optimizer = optim.Adam([initial_guesses], lr=1e-2)
-
-    #     point_cloud_tensor = torch.tensor(point_cloud, dtype=torch.float32)
-
-    #     # Store losses for each guess
-    #     losses = []
-
-    #     for epoch in range(epochs):
-    #         optimizer.zero_grad()
-
-    #         # Transform the mesh using the current parameters for all initial guesses
-    #         transformed_meshes = []
-    #         for params in initial_guesses:
-    #             transformed_mesh = self.transform_pc(self.mesh_pc_, params)
-    #             transformed_meshes.append(transformed_mesh)
-
-    #         # Calculate the loss for each transformed mesh
-    #         loss_batch = torch.stack(
-    #             [self.loss_fn(tm, point_cloud_tensor) for tm in transformed_meshes]
-    #         )
-    #         total_loss = loss_batch.sum()  # Sum the losses for optimization
-
-    #         # Backpropagate
-    #         total_loss.backward()
-    #         optimizer.step()
-
-    #         if epoch % 2 == 0 and disp_:
-    #             print(Markdown(f"- **Epoch** {epoch}, Total Loss: {total_loss.item()}"))
-
-    #         losses.append(loss_batch.detach())
-
-    #     # Convert losses to a tensor and select the best 5
-    #     losses = torch.stack(losses).min(dim=0)[0]  # Min loss across epochs for each initial guess
-    #     top_indices = torch.topk(losses, k=min(5, initial_guesses_nr), largest=False).indices
-
-    #     # Get the top 5 parameters and their corresponding losses
-    #     top_params = initial_guesses[top_indices]
-    #     top_losses = losses[top_indices]
-
-    #     # Output the results
-    #     print(Markdown(f"- **Top 5 Initial Guesses with Minimum Losses:**"))
-    #     for i, (params, loss) in enumerate(zip(top_params, top_losses)):
-    #         print(Markdown(f"{i+1}: Loss: {loss.item()} | Params: {params.tolist()}"))
-
-    #     if disp_:
-    #         _transformed_mesh = self.transform_pc(self.mesh_pc_, top_params[0]).detach()
-    #         visualize_pkl_tensor(_transformed_mesh)
-    #         visualize_pkl_tensor(self.pc_)
-    #         plt.show()
-
-    #     return top_params, top_losses
-
-    def fit_meshes(
-        self,
-        obj_mesh_paths,
-        obj_target_scene_path,
-        epochs=10,
-        disp_=True,
-        initial_guesses_nr=20,
-        initial_guesses=None,
-        separate_loss=True,
-        density=100,
-        scaling_factor=0.01,
-    ):
-        from pytorch3d.structures import Meshes, Pointclouds, join_meshes_as_scene
-        from pytorch3d.loss import point_mesh_face_distance
-        from pytorch3d.io import load_objs_as_meshes
-
-        # Load target point cloud
-        point_cloud = obj_to_torch_tensor_pointcloud(obj_target_scene_path, num_points=density)
-        point_cloud = scaling_factor * point_cloud
-        self.pc_ = point_cloud
-
-        # Load meshes
-        device = self.device
-        self.meshes_ = [load_objs_as_meshes([m], device=device) for m in obj_mesh_paths]
-
-        print(initial_guesses)
-        if initial_guesses is None:
-            initial_guesses = torch.cat(
-                [
-                    (torch.rand(3, initial_guesses_nr * len(self.meshes_)) * 1.0 - 0.5),
-                    torch.rand(3, initial_guesses_nr * len(self.meshes_)) * 8.0 - 4.0,
-                ]
-            ).T.to(device)
-        initial_guesses = torch.tensor(initial_guesses, requires_grad=True).to(device)
-
-        initial_guesses_nr = int(initial_guesses.shape[0] / len(self.meshes_))
-        optimizer = optim.Adam([initial_guesses], lr=1e-1)
-
-        losses = []
-        for epoch in range(epochs):
-            optimizer.zero_grad()
-
-            transformed_meshes = []
-            mesh_batch_guesses = torch.split(
-                initial_guesses, split_size_or_sections=initial_guesses_nr
-            )
-            print()
-
-            for i, guess in enumerate(mesh_batch_guesses):
-                for params in guess:
-                    transformed_mesh = self.transform_mesh(
-                        self.meshes_[i], params
-                    )  # Apply transformation
-                    transformed_meshes.append(transformed_mesh)
-
-            transformed_meshes_2 = join_meshes_as_scene(transformed_meshes)
-            pcl = Pointclouds([point_cloud])
-            loss_mi = point_mesh_face_distance(transformed_meshes_2, pcl)
-            loss_batch = torch.stack([loss_mi for tm in transformed_meshes])
-            total_loss = loss_batch.sum() / len(transformed_meshes)
-
-            total_loss.backward(retain_graph=True)
-            optimizer.step()
-
-            if epoch % 2 == 0 and disp_:
-                print(f"- **Epoch {epoch}, Total Loss: {total_loss.item()}**")
-
-            losses.append(loss_batch.detach())
-
-        losses = torch.stack(losses).min(dim=0)[0]
-        splt = torch.split(losses, split_size_or_sections=initial_guesses_nr)
-        top_indices = [
-            torch.topk(l, k=min(5, initial_guesses_nr), largest=False).indices for l in splt
-        ]
-
-        top_params = []
-        top_losses = []
-        for obi in range(len(top_indices)):
-            a, b = [], []
-            for index_i in range(len(top_indices[obi])):
-                a.append(mesh_batch_guesses[obi].detach()[top_indices[obi][index_i]])
-                b.append(splt[obi].detach()[top_indices[obi][index_i]])
-            top_params.append(a)
-            top_losses.append(b)
-
-        return top_params, top_losses
-
     def fit_pointclouds(
         self,
         obj_mesh_paths,
@@ -499,6 +357,8 @@ class PointCloudOptimizerDigiTwin:
         lr=7 * 1e-2,
         start_loss_decay_factor=0.5,
         overlap_spacing=1,
+        add_laplacian=False,
+        regress_only_rotation=False,
     ):
         print("-------------------\n")
         # Load mesh and point cloud
@@ -567,15 +427,9 @@ class PointCloudOptimizerDigiTwin:
                         params,
                         1.0,
                         fix_rotation_only_on_z=fix_rotation_only_on_z,
+                        regress_only_rotation=regress_only_rotation,
                     )
                     transformed_meshes.append(transformed_mesh)
-
-            # Calculate the loss for each transformed mesh
-            # loss_batch = torch.stack(
-            #     [self.loss_fn(tm, point_cloud_tensor) for tm in transformed_meshes]
-            # )
-
-            # total_loss = loss_batch.sum()  # Sum the losses for optimization
 
             loss_mi = self.loss_fn_bid(point_cloud_tensor, torch.cat(transformed_meshes))
             loss_decay_factor = start_loss_decay_factor * (1 / (1 + 1 / (1 + epoch)))
@@ -609,6 +463,13 @@ class PointCloudOptimizerDigiTwin:
             loss_mono = torch.stack(
                 [self.loss_fn(tm, point_cloud_tensor) for tm in transformed_meshes]
             )
+            loss_mono_laplacian = (
+                torch.stack(
+                    [self.loss_fn_laplacian(tm, point_cloud_tensor) for tm in transformed_meshes]
+                )
+                if add_laplacian
+                else 0.0
+            )
 
             loss_batch = (
                 torch.stack(
@@ -621,7 +482,15 @@ class PointCloudOptimizerDigiTwin:
             )
             total_loss = (
                 (
-                    (loss_mono.mean() + loss_overlap.mean() if overlap else loss_batch.mean())
+                    (
+                        loss_mono.mean()
+                        + (  ## here also loss_mono.mean() if no laplacian
+                            (10.0 * loss_mono_laplacian.mean()) if add_laplacian else 0.0
+                        )
+                        + loss_overlap.mean()
+                        if overlap
+                        else loss_batch.mean()
+                    )
                     if separate_loss
                     else loss_batch.sum() / len(transformed_meshes)
                 )
@@ -770,7 +639,7 @@ class PointCloudOptimizerDigiTwin:
             initial_guesses_nr=initial_guesses_nr,
             initial_guesses=initial_guesses,
             separate_loss=separate_loss,
-            density=density,
+            density=density // 2,
             scaling_factor=scaling_factor,
             overlap=overlap,
             fix_rotation_only_on_z=fix_rotation_only_on_z,
@@ -779,10 +648,26 @@ class PointCloudOptimizerDigiTwin:
 
         if further_fit:
             for _ in range(fit_how_many - 1):
+
                 top_params, top_losses = self.fit_pointclouds(
                     obj_mesh_paths=obj_mesh_paths,
                     obj_target_scene_path=target_pointcloud_filter_table,  # it will be multiplied by the scaling factor
-                    epochs=epochs if not further_fit else int(epochs / fit_how_many),
+                    epochs=epochs if not further_fit else int(epochs / (2 * fit_how_many)),
+                    disp_=True,
+                    initial_guesses=top_params,
+                    separate_loss=separate_loss,
+                    density=density,
+                    scaling_factor=scaling_factor,
+                    # overlap=overlap,
+                    fix_rotation_only_on_z=fix_rotation_only_on_z,
+                    lr=1e-1,
+                    add_laplacian=False,
+                    regress_only_rotation=True,
+                )
+                top_params, top_losses = self.fit_pointclouds(
+                    obj_mesh_paths=obj_mesh_paths,
+                    obj_target_scene_path=target_pointcloud_filter_table,  # it will be multiplied by the scaling factor
+                    epochs=epochs if not further_fit else int(epochs / (2 * fit_how_many)),
                     disp_=True,
                     initial_guesses=top_params,
                     separate_loss=separate_loss,
@@ -791,6 +676,7 @@ class PointCloudOptimizerDigiTwin:
                     overlap=overlap,
                     fix_rotation_only_on_z=fix_rotation_only_on_z,
                     lr=1e-1,
+                    add_laplacian=False,
                 )
 
         top_params = top_table_params + top_params

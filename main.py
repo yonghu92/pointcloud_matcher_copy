@@ -71,6 +71,42 @@ def load_params_from_file(file_path):
     return params_list
 
 
+# if __name__ == "__main__":
+
+#     # scale_obj_file(
+#     #     get_scene("3DModel"), scale_factor=1000, output_obj_path=get_scene("SCALED_SCENE")
+#     # )
+#     # exit(0)
+#     just_piece_sources = get_sources(["CF125", "CP33", "PH1.5E"])
+#     table_sources = get_sources(["MB4"])
+
+#     piece_sources = get_sources(["CF125", "CP33", "MB4", "PH1.5E"])
+#     target_scene_path = get_scene("SCALED_SCENE")
+#     pco = PointCloudOptimizerDigiTwin()
+#     params, loss = pco.fit_pieces(
+#         table_mesh_path=table_sources[0],
+#         obj_mesh_paths=just_piece_sources,
+#         obj_target_scene_path=target_scene_path,
+#         epochs=500,
+#         initial_guesses_nr=5,
+#         density=200,
+#         separate_loss=True,
+#         overlap=True,
+#         fix_rotation_only_on_z=True,
+#         further_fit=True,
+#         fit_how_many=5,
+#         use_lapl=True,
+#     )
+#     from rich import print
+
+#     print(f"Found at {params}")
+#     with open("logs/log.txt", "w+") as f:
+#         f.write(f"{params}")
+#     print(len(params), len(params[0]), len(params[0][0]))
+#     import matplotlib.pyplot as plt
+
+#     plt.show()
+
 if __name__ == "__main__":
 
     # scale_obj_file(
@@ -94,7 +130,8 @@ if __name__ == "__main__":
         overlap=True,
         fix_rotation_only_on_z=True,
         further_fit=True,
-        fit_how_many=5,
+        fit_how_many=10,
+        # use_lapl=False,
     )
     from rich import print
 
