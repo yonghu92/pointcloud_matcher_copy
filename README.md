@@ -2,6 +2,10 @@
 
 ## How to use
 
+(*) if not on MACOS, modify the script ./install.sh to have only 
+`pip install "git+https://github.com/facebookresearch/pytorch3d.git"`
+or checkout the official pytorch3d installation page.
+
 Use virtualenv (not venv):
 
 ```sh

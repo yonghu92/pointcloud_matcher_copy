@@ -675,7 +675,7 @@ class PointCloudOptimizerDigiTwin:
                     scaling_factor=scaling_factor,
                     overlap=overlap,
                     fix_rotation_only_on_z=fix_rotation_only_on_z,
-                    lr=1e-1,
+                    lr=2 * 1e-1,
                     add_laplacian=False,
                 )
 
