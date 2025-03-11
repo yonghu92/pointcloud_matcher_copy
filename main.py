@@ -2,6 +2,26 @@ from core.utils.step_utils import convert_step_to_obj, visualize_step_file
 from core.utils.obj_utils import center_obj_file, scale_obj_file
 from core.utils.pkl_utils import obj_to_torch_tensor_pointcloud, visualize_pkl_tensor
 import torch
+from core.optimizers.pointcloud import (
+    PointCloudOptimizerDigiTwin,
+)
+from core.optimizers.priors import (
+    PCDConfig,
+    Environment,
+    PriorInformation,
+    IdenticalPrior,
+    InclusionPrior,
+    LaplacianInclusionPrior,
+    OverlapDiscouragePrior,
+    FixTransformPrior,
+    SetConfig,
+    FitAndDontRemovePrior,
+    FitAndRemovePrior,
+    Begin,
+    Store,
+    stored,
+    ClosenessPrior,
+)
 
 
 def center_piece(piece):
@@ -71,74 +91,66 @@ def load_params_from_file(file_path):
     return params_list
 
 
-# if __name__ == "__main__":
-
-#     # scale_obj_file(
-#     #     get_scene("3DModel"), scale_factor=1000, output_obj_path=get_scene("SCALED_SCENE")
-#     # )
-#     # exit(0)
-#     just_piece_sources = get_sources(["CF125", "CP33", "PH1.5E"])
-#     table_sources = get_sources(["MB4"])
-
-#     piece_sources = get_sources(["CF125", "CP33", "MB4", "PH1.5E"])
-#     target_scene_path = get_scene("SCALED_SCENE")
-#     pco = PointCloudOptimizerDigiTwin()
-#     params, loss = pco.fit_pieces(
-#         table_mesh_path=table_sources[0],
-#         obj_mesh_paths=just_piece_sources,
-#         obj_target_scene_path=target_scene_path,
-#         epochs=500,
-#         initial_guesses_nr=5,
-#         density=200,
-#         separate_loss=True,
-#         overlap=True,
-#         fix_rotation_only_on_z=True,
-#         further_fit=True,
-#         fit_how_many=5,
-#         use_lapl=True,
-#     )
-#     from rich import print
-
-#     print(f"Found at {params}")
-#     with open("logs/log.txt", "w+") as f:
-#         f.write(f"{params}")
-#     print(len(params), len(params[0]), len(params[0][0]))
-#     import matplotlib.pyplot as plt
-
-#     plt.show()
+PROGRAM = [
+    Begin("TABLE_FIT_BLOCK"),
+    SetConfig(
+        initial_guesses_nr=2,
+        epochs=500,
+        density=500,
+        # break_on_threashold=0.000001,
+        refresh_target=True,
+    ),
+    FixTransformPrior("MB4"),
+    InclusionPrior(["MB4"]),
+    FitAndRemovePrior("MB4"),
+    Store("MB4"),
+    #### -------------------
+    Begin("PIECE_FIT_BLOCK"),
+    SetConfig(
+        initial_guesses_nr=5,
+        epochs=1500,
+        density=500,
+        # break_on_threashold=0.001,
+        lr=1e-1,
+        refresh_target=False,  # do not refresh target
+    ),
+    FixTransformPrior("CF125", "Z"),
+    FixTransformPrior("CP33", "Z"),
+    FixTransformPrior("PH1.5E", "Z"),
+    InclusionPrior(["CF125", "CP33", "PH1.5E"]) * 3.0,
+    IdenticalPrior(["CF125", "CP33", "PH1.5E"]) * 3.0,
+    # ClosenessPrior("CF125", stored("MB4"), "Y") * 0.2,
+    ClosenessPrior("PH1.5E", stored("MB4"), "Y") * 0.2,
+    OverlapDiscouragePrior(["CP33", "PH1.5E"], "mean", 0.2) * 1.0,
+    FitAndDontRemovePrior(["CF125", "CP33", "PH1.5E"]),
+]
 
 if __name__ == "__main__":
 
     # scale_obj_file(
     #     get_scene("3DModel"), scale_factor=1000, output_obj_path=get_scene("SCALED_SCENE")
     # )
-    # exit(0)
-    just_piece_sources = get_sources(["CF125", "CP33", "PH1.5E"])
-    table_sources = get_sources(["MB4"])
+    # # exit(0)
+    # just_piece_sources = get_sources(["CF125", "CP33", "PH1.5E"])
+    # table_sources = get_sources(["MB4"])
 
     piece_sources = get_sources(["CF125", "CP33", "MB4", "PH1.5E"])
     target_scene_path = get_scene("SCALED_SCENE")
-    pco = PointCloudOptimizerDigiTwin()
-    params, loss = pco.fit_pieces(
-        table_mesh_path=table_sources[0],
-        obj_mesh_paths=just_piece_sources,
-        obj_target_scene_path=target_scene_path,
-        epochs=500,
-        initial_guesses_nr=5,
-        density=1700,
-        separate_loss=True,
-        overlap=True,
-        fix_rotation_only_on_z=True,
-        further_fit=True,
-        fit_how_many=10,
-        # use_lapl=False,
-    )
+    env = Environment.from_obj_paths(piece_sources)
+    env.set_target(target_scene_path)
+    print(env.names)
+    print(env.pcds)
+    print(env.target)
+
+    pco = PointCloudOptimizerDigiTwin(env=env)
+    params, loss = pco.fit_pieces(PROGRAM)
+
     from rich import print
+    import pickle as pk
 
     print(f"Found at {params}")
-    with open("logs/log.txt", "w+") as f:
-        f.write(f"{params}")
-    print(len(params), len(params[0]), len(params[0][0]))
+    with open("logs/log.txt", "wb+") as f:
+        pk.dump(params, f)
     import matplotlib.pyplot as plt
 
     plt.show()

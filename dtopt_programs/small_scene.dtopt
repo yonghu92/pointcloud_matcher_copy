@@ -1,0 +1,49 @@
+@declare BASE_PATH ./small_model/target_scene/OBJ/{.*-Obj.obj}
+@declare PIECES [CF125, CP33, MB4, PH1.5E]
+
+TABLE_FIT_BLOCK
+
+.config
+    2 guesses
+    500 epochs
+    density=500
+    refresh_target
+
+.fixture for MB4
+    default
+
+.optimize @mean
+    MB4 in @TARGET
+
+.fit MB4 and remove
+.store MB4
+
+
+
+PIECE_FIT_BLOCK
+
+.config
+    5 guesses
+    1500 epochs
+    density=500
+    no refresh_target
+    lr=1e-1
+
+.fixture for all [CF125, CP33, PH1.5E]
+    fix_rotation @Z
+
+.optimize @mean
+    L0=all [CF125, CP33, PH1.5E] in @TARGET; L0 * 3.0
+    L1=all [CF125, CP33, PH1.5E] in @TARGET; L1 * 3.0
+    L2=PH1.5E on @stored(MB4); L2 * 3.0
+    all [CP33, PH1.5E] no overlap ("mean", 0.2)
+
+.fit all [CF125, CP33, PH1.5E]
+
+
+
+
+
+
+
+

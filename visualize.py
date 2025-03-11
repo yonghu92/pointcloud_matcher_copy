@@ -20,8 +20,13 @@ def get_sources(pieces, src="OBJ"):
     return [get_source(x, src) for x in pieces]
 
 
+from main import PROGRAM
+from core.optimizers.priors import get_name_from_file
+
+
 def transform_combine_and_save(
     mesh_paths,
+    fixtures: dict,
     params_list,
     output_path,
     device="cpu",
@@ -59,22 +64,12 @@ def transform_combine_and_save(
 
         # Extract transformation parameters
         tx, ty, tz, rx, ry, rz = params.squeeze().tolist()
+        verts = mesh.verts_packed() * scaling_factor  # Get vertices tensor
 
         # Apply rotations in Z-Y-X order and translation
-        transf = (
-            (
-                RotateAxisAngle(rz, axis="Z", degrees=False)
-                .rotate_axis_angle(ry, axis="Y", degrees=False)
-                .rotate_axis_angle(rx, axis="X", degrees=False)
-                .translate(tx, ty, tz)
-            )
-            if (not fix_rotation_only_on_z or (table_object in mesh_path))
-            else RotateAxisAngle(ry, axis="Y", degrees=False).translate(tx, ty, tz)
+        transformed_verts = fixtures.get(get_name_from_file(mesh_path), None)._external_transform(
+            verts, params.squeeze(), 1.0
         )
-
-        # Transform vertices
-        verts = mesh.verts_packed() * scaling_factor  # Get vertices tensor
-        transformed_verts = transf.transform_points(verts).to(device)
 
         # Scale the transformed vertices before storing them
         transformed_verts /= scaling_factor
@@ -100,37 +95,44 @@ def transform_combine_and_save(
     print(f"Combined mesh saved to {output_path}")
 
 
+def get_scene(scene, src="OBJ"):
+    if src.lower() == "obj":
+        return f"./small_model/target_scene/OBJ/{scene}.obj"
+    elif src.lower() == "usdz":
+        return f"./small_model/target_scene/USDZ/{scene}.usdz"
+    else:
+        print("Only obj, and usdz are supported.")
+
+
 import torch
 import ast
 import re
 
+fixtures = [prior for prior in PROGRAM if prior.group == "Fixtures"]
+fixtures_dict = {fixture.pc: fixture for fixture in fixtures}
 
-def load_params_from_file(file_path):
-    """Load transformation parameters from a text file and convert them to tensors."""
-    with open(file_path, "r") as f:
-        data = f.read()
 
-    # Remove 'device='... occurrences (e.g., device='cuda:0' or device='cpu')
-    data = re.sub(r",?\s*device=['\"]\w+[:\d]*['\"]", "", data)
-
-    # Evaluate string with PyTorch tensor definition
-    params_list = eval(data, {"tensor": torch.tensor})
-
-    return params_list
+def getTransformFunction(name):
+    fixture_prior = fixtures_dict.get(name, None)
+    return fixture_prior.apply()
 
 
 # Load parameters from file
 file_path = "./logs/log.txt"
+import pickle as pk
 
-params = load_params_from_file(file_path)
+with open("logs/log.txt", "rb") as f:
+    params = pk.load(f)
 
 # Extract the first set of transformation parameters
-first_params = [x[0] for x in params]
 # Define paths to OBJ files (replace with your actual file paths)
-mesh_paths = get_sources(["MB4", "CF125", "CP33", "PH1.5E"])
+srcs = ["MB4", "CF125", "CP33", "PH1.5E"]
+mesh_paths = get_sources(srcs)
+first_params = [params[x][0] for x in srcs]
+print(f"{first_params=}")
 
 # Call the function with the first set of params and mesh paths
 output_path = "combined_transformed_mesh.obj"
 transform_combine_and_save(
-    mesh_paths, first_params, output_path, device="cpu", fix_rotation_only_on_z=True
+    mesh_paths, fixtures_dict, first_params, output_path, device="cpu", fix_rotation_only_on_z=True
 )
