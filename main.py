@@ -1,4 +1,4 @@
-from core.utils.step_utils import convert_step_to_obj, visualize_step_file
+# from core.utils.step_utils import convert_step_to_obj
 from core.utils.obj_utils import center_obj_file, scale_obj_file
 from core.utils.pkl_utils import obj_to_torch_tensor_pointcloud, visualize_pkl_tensor
 import torch
@@ -30,10 +30,10 @@ def center_piece(piece):
     center_obj_file(obj_path)
 
 
-def convert_piece(piece):
-    step_path = f"./small_model/blender_objects/{piece}-Step.step"
-    obj_path = f"./small_model/blender_objects/{piece}-Obj.obj"
-    convert_step_to_obj(step_path, obj_path)
+# def convert_piece(piece):
+#     step_path = f"./small_model/blender_objects/{piece}-Step.step"
+#     obj_path = f"./small_model/blender_objects/{piece}-Obj.obj"
+#     convert_step_to_obj(step_path, obj_path)
 
 
 def check_pkl_converter(piece):
