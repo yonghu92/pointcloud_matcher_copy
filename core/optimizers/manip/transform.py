@@ -7,7 +7,6 @@ def transform_pc(pc, params, sz=1, fix_rotation_only_on_z=False, regress_only_ro
 
     # Translation vector (this keeps the gradients)
     translation = torch.stack([tx, ty, tz]).to(pc.device)
-    print(f"{pc.device=}")
 
     # Helper function to ensure scalars are tensors
     def t(value):
