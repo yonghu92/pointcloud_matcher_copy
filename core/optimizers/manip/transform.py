@@ -7,6 +7,7 @@ def transform_pc(pc, params, sz=1, fix_rotation_only_on_z=False, regress_only_ro
 
     # Translation vector (this keeps the gradients)
     translation = torch.stack([tx, ty, tz]).to(pc.device)
+    print(f"{pc.device=}")
 
     # Helper function to ensure scalars are tensors
     def t(value):
@@ -14,7 +15,7 @@ def transform_pc(pc, params, sz=1, fix_rotation_only_on_z=False, regress_only_ro
 
     # Rotation matrices with correct tensor handling
     def rotation_matrix_x(angle):
-        cos_a, sin_a = torch.cos(angle), torch.sin(angle)
+        cos_a, sin_a = torch.cos(angle).to(pc.device), torch.sin(angle).to(pc.device)
         return torch.stack(
             [
                 torch.stack([t(1), t(0), t(0)]),
@@ -24,7 +25,7 @@ def transform_pc(pc, params, sz=1, fix_rotation_only_on_z=False, regress_only_ro
         ).to(pc.device)
 
     def rotation_matrix_y(angle):
-        cos_a, sin_a = torch.cos(angle), torch.sin(angle)
+        cos_a, sin_a = torch.cos(angle).to(pc.device), torch.sin(angle).to(pc.device)
         return torch.stack(
             [
                 torch.stack([cos_a, t(0), sin_a]),
@@ -34,7 +35,7 @@ def transform_pc(pc, params, sz=1, fix_rotation_only_on_z=False, regress_only_ro
         ).to(pc.device)
 
     def rotation_matrix_z(angle):
-        cos_a, sin_a = torch.cos(angle), torch.sin(angle)
+        cos_a, sin_a = torch.cos(angle).to(pc.device), torch.sin(angle).to(pc.device)
         return torch.stack(
             [
                 torch.stack([cos_a, -sin_a, t(0)]),
