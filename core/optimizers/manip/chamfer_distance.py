@@ -51,7 +51,7 @@ def chamfer_distance_top_1(
         # L1 distance
         dist_xy = torch.cdist(x, y, p=1)  # (N, P1, P2)
     elif norm == 2:
-        # Squared L2 distance (PyTorch3D behavior)
+        # Squared L2 distance
         dist_xy = torch.cdist(x, y, p=2) ** 2  # (N, P1, P2)
     else:
         raise ValueError(f"Unsupported norm: {norm}. Use 1 for L1 norm or 2 for L2 norm")

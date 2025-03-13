@@ -2,8 +2,6 @@ import torch
 from typing import Optional, Tuple, Union
 from core.optimizers.manip.chamfer_distance import chamfer_distance
 
-import torch
-
 
 def joint_overlap_loss_iterative(
     pcd_array: list[torch.Tensor], chamfer_reduction="mean", decay_factor=0.5
@@ -145,35 +143,35 @@ def joint_overlap_loss(pcd_array: list[torch.Tensor], chamfer_reduction="mean", 
     return loss_overlap
 
 
-from pytorch3d.loss import chamfer_distance as pt3d_chamfer
+# from pytorch3d.loss import chamfer_distance as pt3d_chamfer
 
 
-def loss_fn(mesh_points, point_cloud):
-    # mesh_points = obj_to_pkl2(mesh)
-    # print('MESH POINTS SHAPE:',mesh_points.shape)
+# def loss_fn(mesh_points, point_cloud):
+#     # mesh_points = obj_to_pkl2(mesh)
+#     # print('MESH POINTS SHAPE:',mesh_points.shape)
 
-    distances, _ = pt3d_chamfer(
-        mesh_points.unsqueeze(0), point_cloud.unsqueeze(0), single_directional=True
-    )
-    return distances
+#     distances, _ = pt3d_chamfer(
+#         mesh_points.unsqueeze(0), point_cloud.unsqueeze(0), single_directional=True
+#     )
+#     return distances
 
 
-def old__joint_overlap_loss(pcd_array: list[torch.Tensor], decay_factor=0.5):
-    loss_decay_factor = decay_factor  # * (1 / (1 + 1 / (1 + epoch)))
-    loss_overlap = torch.stack(
-        [
-            torch.atan(
-                1.0
-                / (
-                    loss_fn(
-                        pcd_array[i],
-                        torch.cat(pcd_array[0:i] + pcd_array[i + 1 :]),
-                    )
-                    * loss_decay_factor
-                )
-            )
-            # convert to negative positive
-            for i in range(len(pcd_array))
-        ]
-    )
-    return loss_overlap
+# def old__joint_overlap_loss(pcd_array: list[torch.Tensor], decay_factor=0.5):
+#     loss_decay_factor = decay_factor  # * (1 / (1 + 1 / (1 + epoch)))
+#     loss_overlap = torch.stack(
+#         [
+#             torch.atan(
+#                 1.0
+#                 / (
+#                     loss_fn(
+#                         pcd_array[i],
+#                         torch.cat(pcd_array[0:i] + pcd_array[i + 1 :]),
+#                     )
+#                     * loss_decay_factor
+#                 )
+#             )
+#             # convert to negative positive
+#             for i in range(len(pcd_array))
+#         ]
+#     )
+#     return loss_overlap

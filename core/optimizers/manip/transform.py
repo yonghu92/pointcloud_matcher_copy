@@ -1,54 +1,5 @@
 import torch
 
-from pytorch3d.transforms import Rotate, Translate, Scale, RotateAxisAngle
-
-
-def old__transform_pc(
-    pc, params, sz=1, fix_rotation_only_on_z=False, regress_only_rotation=False, device="cpu"
-):
-    # Extract parameters
-    tx, ty, tz, rx, ry, rz = params
-    # print(params)
-    # Create transformation matrices
-    # mean_pc = torch.mean(pc, 0)
-    # mtx, mty, mtz = mean_pc
-
-    mtx, mty, mtz = None, None, None
-
-    if regress_only_rotation:
-        mtx = tx.detach()
-        mty = ty.detach()
-        mtz = tz.detach()
-
-    transf = (
-        (
-            (
-                RotateAxisAngle(rz, axis="Z", degrees=False)
-                .rotate_axis_angle(ry, axis="Y", degrees=False)
-                .rotate_axis_angle(rx, axis="X", degrees=False)
-                .translate(tx, ty, tz)
-                .scale(sz, sz, sz)
-            )
-            if not fix_rotation_only_on_z
-            else RotateAxisAngle(ry, axis="Y", degrees=False)
-            .translate(tx, ty, tz)
-            .scale(sz, sz, sz)
-        )
-        if not regress_only_rotation
-        else (
-            RotateAxisAngle(ry, axis="Y", degrees=False).translate(mtx, mty, mtz).scale(sz, sz, sz)
-        )
-    )
-
-    # Apply transformations
-    transformed_verts = transf.transform_points(pc).to(device)
-    return transformed_verts
-
-
-import torch
-
-import torch
-
 
 def transform_pc(pc, params, sz=1, fix_rotation_only_on_z=False, regress_only_rotation=False):
     # Extract parameters (assumed to require gradients)
