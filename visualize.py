@@ -67,7 +67,7 @@ def transform_combine_and_save(
 
         # Apply rotations in Z-Y-X order and translation
         mesh.vertices = fixtures.get(get_name_from_file(mesh_path), None)._external_transform(
-            torch.Tensor(mesh.vertices), params.squeeze(), 1.0
+            torch.Tensor(mesh.vertices).to("cpu"), params.squeeze(), 1.0
         )
 
         mesh.vertices = torch.Tensor(mesh.vertices)
@@ -130,7 +130,7 @@ print(f"{first_params=}")
 
 # Call the function with the first set of params and mesh paths
 output_path = "combined_transformed_mesh.obj"
-__dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+__dev = torch.device("cpu" if torch.cuda.is_available() else "cpu")
 transform_combine_and_save(
     mesh_paths, fixtures_dict, first_params, output_path, device=__dev, fix_rotation_only_on_z=True
 )
