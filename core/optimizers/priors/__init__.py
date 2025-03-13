@@ -42,6 +42,10 @@ class PCDConfig:
         epochs=500,
         break_on_threashold=None,
         refresh_target=False,
+        update_every=None,
+        random_loss_select=None,
+        drop_max_loss_on_update=False,
+        optimize_zoom=False,
     ):
         self.density = density
         self.scaling_factor = scaling_factor
@@ -51,6 +55,10 @@ class PCDConfig:
         self.epochs = epochs
         self.break_on_threashold = break_on_threashold
         self.refresh_target = refresh_target
+        self.update_every = update_every
+        self.random_loss_select = random_loss_select
+        self.drop_max_loss_on_update = (drop_max_loss_on_update,)
+        self.optimize_zoom = optimize_zoom
 
     def is_piped(self):
         return self.initial_guesses == "piped"
@@ -316,7 +324,7 @@ class Environment:
             point_cloud = obj_to_torch_tensor_pointcloud(
                 obj_target_scene_path, num_points=density
             )  # Adjust based on your data
-        point_cloud = scaling_factor * point_cloud
+            point_cloud = scaling_factor * point_cloud
         self.target = point_cloud.to(self.device)
         self.obj_target_scene_path = (
             obj_target_scene_path if isinstance(obj_target_scene_path, str) else None
@@ -364,8 +372,8 @@ class Environment:
             self.results[piece] = params
             self.loss_results[piece] = top_losses
 
-    def get_top_params(self):
-        return self.top_params
+    # def set_target(self):
+    #     return self.top_params
 
     def get_top_params_of_piece(self, piece):
         return self.top_params[piece]
@@ -392,14 +400,45 @@ class IdenticalPrior(PriorInformation):
         assert isinstance(args[0], list)
         self.point_reduction = kwargs.get("point_reduction", "mean")
 
+        self.chamfer_average_among = kwargs.get("chamfer_average_among", 1)
         self.pieces_name = args[0]
 
     def apply(self, ind=None):
         def env_loss(env: Environment):
             return chamfer_distance(
-                torch.cat(env.pcd_of(self.pieces_name, ind)).unsqueeze(0),
                 env.target.unsqueeze(0),
+                torch.cat(env.pcd_of(self.pieces_name, ind)).unsqueeze(0),
                 point_reduction=self.point_reduction,
+                k=self.chamfer_average_among,
+                # single_directional=True,
+            )
+
+        return env_loss
+
+
+class ReverseInclusionPrior(PriorInformation):
+    def __init__(self, *args, **kwargs):
+        """ReverseInclusionPrior
+
+        args[0] -> list of pieces or the cat-ed tensor
+        """
+        self.type = "ReverseInclusionPrior"
+        self.group = "Losses"
+        assert len(args) == 1
+        assert isinstance(args[0], list)
+        self.point_reduction = kwargs.get("point_reduction", "mean")
+
+        self.chamfer_average_among = kwargs.get("chamfer_average_among", 1)
+        self.pieces_name = args[0]
+
+    def apply(self, ind=None):
+        def env_loss(env: Environment):
+            return chamfer_distance(
+                env.target.unsqueeze(0),
+                torch.cat(env.pcd_of(self.pieces_name, ind)).unsqueeze(0),
+                point_reduction=self.point_reduction,
+                k=self.chamfer_average_among,
+                single_directional=True,
             )
 
         return env_loss
@@ -452,6 +491,8 @@ class InclusionPrior(PriorInformation):
         assert len(args) == 1
         assert isinstance(args[0], list)
 
+        self.chamfer_average_among = kwargs.get("chamfer_average_among", 1)
+
         self.pieces_name = args[0]
         self.point_reduction = kwargs.get("point_reduction", "mean")
 
@@ -465,6 +506,7 @@ class InclusionPrior(PriorInformation):
                             env.target.unsqueeze(0).to(env.device),
                             single_directional=True,
                             point_reduction=self.point_reduction,
+                            k=self.chamfer_average_among,
                         )
                         for piece in env.pcd_of(self.pieces_name, ind)
                     ]
@@ -571,6 +613,7 @@ class FixTransformPrior(PriorInformation):
             self.real_axis = "X"
 
         assert self.axis == "Z" or self.axis == "None", "For now only Z-Fixture is supported"
+        assert self.real_axis == "Y" or self.axis == "None", "For now only Z-Fixture is supported"
 
     def apply(self):
         def env_transform(env: Environment, params, sz):
@@ -647,6 +690,9 @@ class SetConfig(PriorInformation):
             env.config.initial_guesses_nr = self.args.get("initial_guesses_nr", 500)
             env.config.break_on_threashold = self.args.get("break_on_threashold", None)
             env.config.refresh_target = self.args.get("refresh_target", False)
+            env.config.update_every = self.args.get("update_every", None)
+            env.config.random_loss_select = self.args.get("random_loss_select", None)
+            env.config.optimize_zoom = self.args.get("optimize_zoom", False)
 
         return env_transform
 
@@ -681,3 +727,13 @@ class Store(PriorInformation):
                 env.store(name)
 
         return env_transform
+
+
+# from functools import partial
+# class ForAll:
+#     def __init__(self, pieces, prior):
+#         self.pieces = pieces
+#         self.prior = prior
+
+#     def run(self):
+#         return [self.prior(piece) for piece in self.pieces]

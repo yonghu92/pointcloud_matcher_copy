@@ -45,8 +45,6 @@ class PointCloudOptimizerDigiTwin:
         # Adjust based on your file format
 
         # Set target of environment
-        point_cloud = self.env.target
-        self.pc_ = point_cloud
         initial_guesses = self.env.config.initial_guesses
         self.mesh_nr_ = self.env.targeted_pieces_size
         initial_guesses_nr = self.env.config.initial_guesses_nr
@@ -78,7 +76,11 @@ class PointCloudOptimizerDigiTwin:
         self.env.target = point_cloud_tensor
         self.pc_ = point_cloud_tensor
         # Create an optimizer for all initial guesses
-        optimizer = optim.Adam([initial_guesses], lr=self.env.config.lr)
+        if self.env.config.optimize_zoom:
+            optimizer = optim.Adam([initial_guesses, initial_size_guess], lr=self.env.config.lr)
+        else:
+            optimizer = optim.Adam([initial_guesses], lr=self.env.config.lr)
+
         # Store losses for each guess
         losses = []
 
@@ -103,17 +105,23 @@ class PointCloudOptimizerDigiTwin:
             for i, guess in enumerate(mesh_batch_guesses):
                 transform_function = self.env.getTransformFunction(self.env.piece_targets[i])
                 for params in guess:
-                    transformed_mesh = transform_function(self.env, params, 1.0)
+                    transformed_mesh = transform_function(self.env, params, initial_size_guess)
                     self.env.transformed_targeted_pcds[self.env.piece_targets[i]].append(
                         transformed_mesh
                     )
 
             self.env.train()
 
+            def get_lossstack_by_id(_gid):
+                st = torch.stack([loss_.apply(_gid)(self.env) for loss_ in priors])
+                if self.env.config.random_loss_select is None:
+                    return st
+                else:
+                    indices = torch.randperm(st.size(0))[: self.env.config.random_loss_select]
+                    return st[indices]
+
             my_loss_list_by_guess_id = [
-                torch.stack(
-                    [loss_.apply(guess_ind)(self.env) for loss_ in priors]
-                ).mean()  # here mean
+                get_lossstack_by_id(guess_ind).mean()  # here mean
                 for guess_ind in range(initial_guesses_nr)
             ]
 
@@ -131,17 +139,43 @@ class PointCloudOptimizerDigiTwin:
                 raise Exception("No such batch_reduction")
             # Backpropagate
             total_loss.backward()
-            optimizer.step()
 
             if epoch % 2 == 0 and disp_:
                 print(
                     Markdown(
-                        f"- **Epoch** {epoch}, Total Loss: {total_loss.item()}; {my_loss_tensor_by_guess_id=}"
+                        f"- **Epoch** {epoch}, Total Loss: {total_loss.item()}; sz={initial_size_guess}; {my_loss_tensor_by_guess_id=}"
                     )
                 )
 
             batch_loss = my_loss_tensor_by_guess_id.detach()
             losses.append(batch_loss)
+
+            if self.env.config.update_every is not None:
+                if epoch % self.env.config.update_every == 0:
+                    self.env.refresh(refresh_target=False)
+                    if self.env.config.drop_max_loss_on_update:
+                        with torch.no_grad():
+                            pieces_nr = self.env.targeted_pieces_size
+                            max_loss_idx = torch.argmax(batch_loss)
+                            min_loss_idx = torch.argmin(batch_loss)
+
+                            replace_indices = (
+                                torch.arange(pieces_nr) * initial_guesses_nr + max_loss_idx
+                            )
+                            good_indices = (
+                                torch.arange(pieces_nr) * initial_guesses_nr + min_loss_idx
+                            )
+
+                            print(f"{max_loss_idx=} {min_loss_idx=}")
+                            print(f"{replace_indices=} {good_indices=}")
+
+                            initial_guesses[replace_indices] = (
+                                initial_guesses[good_indices]
+                                + torch.rand(*initial_guesses[good_indices].shape) * 0.1
+                                - 0.05
+                            )
+                    # argmax here
+            optimizer.step()
 
             if self.env.config.break_on_threashold is not None:
                 if len(losses) > 1:
@@ -268,8 +302,10 @@ class PointCloudOptimizerDigiTwin:
             self.env.update_fixtures(fixtures_dict)
             self.env.attach_config(PCDConfig())
             config[-1].apply()(self.env)  # get last config
+
             if self.env.config.is_piped():
                 self.env.pipe_initial_guess()
+                self.env.target = self.env.target * self.env.config.scaling_factor  # idk why:((((
 
             print(self.env.pcds)
             print(self.env.config.__dict__)

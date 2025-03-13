@@ -2,7 +2,7 @@ import torch
 from typing import Optional, Tuple, Union
 
 
-def chamfer_distance(
+def chamfer_distance_top_1(
     x: torch.Tensor,
     y: torch.Tensor,
     batch_reduction: Optional[str] = "mean",
@@ -114,3 +114,118 @@ def chamfer_distance(
             raise ValueError(f"Unsupported batch_reduction: {batch_reduction}")
 
     return loss
+
+
+import torch
+from typing import Optional, Tuple, Union
+
+
+def chamfer_distance_top_k(
+    x: torch.Tensor,
+    y: torch.Tensor,
+    batch_reduction: Optional[str] = "mean",
+    point_reduction: Optional[str] = "mean",
+    norm: int = 2,
+    k: int = 10,
+    single_directional: bool = False,
+) -> Union[torch.Tensor, Tuple[torch.Tensor, torch.Tensor]]:
+    """
+    Chamfer distance between two point clouds x and y using the top-k closest neighbors.
+
+    Args:
+        x: FloatTensor of shape (N, P1, D) representing a batch of point clouds.
+        y: FloatTensor of shape (N, P2, D) representing a batch of point clouds.
+        batch_reduction: Reduction operation across the batch ("mean", "sum", or None).
+        point_reduction: Reduction operation across the points ("mean", "sum", "max", or None).
+        norm: 1 for L1 distance, 2 for squared L2 distance.
+        k: Number of nearest neighbors to consider from y for each point in x.
+        single_directional: If True, computes only x -> y distance.
+
+    Returns:
+        Scalar tensor or tuple of tensors containing Chamfer distances.
+    """
+    if x.dim() != 3 or y.dim() != 3:
+        raise ValueError("Input point clouds must be of shape (N, P, D)")
+    if x.shape[0] != y.shape[0]:
+        raise ValueError("Batch sizes of point clouds must be equal")
+    if x.shape[2] != y.shape[2]:
+        raise ValueError("Feature dimensions of point clouds must be equal")
+
+    # Compute pairwise distances
+    dist_xy = torch.cdist(x, y, p=norm)  # (N, P1, P2)
+
+    # Get top-k minimum distances
+    dist_xy_topk, _ = torch.topk(dist_xy, k, dim=2, largest=False)  # (N, P1, k)
+
+    # Average over k neighbors
+
+    # dist_yx_mean = dist_xy_topk.mean(dim=2)
+    dist_xy_mean = (
+        dist_xy_topk.mean(dim=2) if norm == 1 else torch.sqrt(dist_xy_topk.mean(dim=2) ** 2)
+    )  # (N, P1)
+
+    # Apply point reduction
+    if point_reduction == "mean":
+        forward_loss = dist_xy_mean.mean(dim=1)
+    elif point_reduction == "sum":
+        forward_loss = dist_xy_mean.sum(dim=1)
+    elif point_reduction == "max":
+        forward_loss = dist_xy_mean.max(dim=1)[0]
+    elif point_reduction is None:
+        forward_loss = dist_xy_mean
+    else:
+        raise ValueError(f"Unsupported point_reduction: {point_reduction}")
+
+    if single_directional:
+        loss = forward_loss
+    else:
+        # Compute for y -> x as well
+        dist_yx_topk, _ = torch.topk(dist_xy, k, dim=1, largest=False)  # (N, P2, k)
+        dist_yx_mean = dist_yx_topk.mean(dim=2)  # (N, P2)
+
+        if point_reduction == "mean":
+            backward_loss = dist_yx_mean.mean(dim=1)
+        elif point_reduction == "sum":
+            backward_loss = dist_yx_mean.sum(dim=1)
+        elif point_reduction == "max":
+            backward_loss = dist_yx_mean.max(dim=1)[0]
+        elif point_reduction is None:
+            backward_loss = dist_yx_mean
+        else:
+            raise ValueError(f"Unsupported point_reduction: {point_reduction}")
+
+        loss = (
+            (forward_loss, backward_loss)
+            if point_reduction is None
+            else forward_loss + backward_loss
+        )
+
+    # Apply batch reduction
+    if point_reduction is not None and batch_reduction is not None:
+        if batch_reduction == "mean":
+            loss = loss.mean()
+        elif batch_reduction == "sum":
+            loss = loss.sum()
+        else:
+            raise ValueError(f"Unsupported batch_reduction: {batch_reduction}")
+
+    return loss
+
+
+def chamfer_distance(
+    x: torch.Tensor,
+    y: torch.Tensor,
+    batch_reduction: Optional[str] = "mean",
+    point_reduction: Optional[str] = "mean",
+    norm: int = 2,
+    k: int = 1,
+    single_directional: bool = False,
+):
+    if k == 1:
+        return chamfer_distance_top_1(
+            x, y, batch_reduction, point_reduction, norm, single_directional
+        )
+    else:
+        return chamfer_distance_top_k(
+            x, y, batch_reduction, point_reduction, norm, k, single_directional
+        )

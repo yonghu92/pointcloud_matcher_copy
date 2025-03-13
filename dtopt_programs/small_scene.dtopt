@@ -16,6 +16,7 @@ TABLE_FIT_BLOCK
     MB4 in @TARGET
 
 .fit MB4 and remove
+
 .store MB4
 
 
@@ -34,8 +35,9 @@ PIECE_FIT_BLOCK
 
 .optimize @mean
     L0=all [CF125, CP33, PH1.5E] in @TARGET; L0 * 3.0
-    L1=all [CF125, CP33, PH1.5E] in @TARGET; L1 * 3.0
-    L2=PH1.5E on @stored(MB4); L2 * 3.0
+    L1=all [CF125, CP33, PH1.5E] include @TARGET; L1 * 3.0
+    L2=PH1.5E on @stored(MB4); L2 * 0.2
+    L3=CP33 on PH1.5E; L3 * 3.0
     all [CP33, PH1.5E] no overlap ("mean", 0.2)
 
 .fit all [CF125, CP33, PH1.5E]

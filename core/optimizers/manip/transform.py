@@ -100,7 +100,7 @@ def transform_pc(pc, params, sz=1, fix_rotation_only_on_z=False, regress_only_ro
 
     # If only regressing rotation, preserve translation and detach it
     if regress_only_rotation:
-        translation = torch.stack([tx.detach(), ty.detach(), tz.detach()], device=pc.device)
+        translation = torch.stack([tx.detach(), ty.detach(), tz.detach()]).to(pc.device)
 
     # Apply transformations: Rotation → Scaling → Translation
     transformed_pc = (pc @ R.T) * sz + translation
