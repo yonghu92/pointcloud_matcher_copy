@@ -172,6 +172,9 @@ if __name__ == "__main__":
     piece_sources = get_sources(["CF125", "CP33", "MB4", "PH1.5E"])
     target_scene_path = get_scene("SCALED_SCENE")
     env = Environment.from_obj_paths(piece_sources)
+    print(f"{torch.cuda.is_available()=}")
+    env.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
     env.set_target(target_scene_path)
     print(env.names)
     print(env.pcds)
