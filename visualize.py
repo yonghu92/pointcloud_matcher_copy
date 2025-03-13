@@ -130,6 +130,7 @@ print(f"{first_params=}")
 
 # Call the function with the first set of params and mesh paths
 output_path = "combined_transformed_mesh.obj"
+__dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 transform_combine_and_save(
-    mesh_paths, fixtures_dict, first_params, output_path, device="cpu", fix_rotation_only_on_z=True
+    mesh_paths, fixtures_dict, first_params, output_path, device=__dev, fix_rotation_only_on_z=True
 )
