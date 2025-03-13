@@ -52,8 +52,8 @@ class PointCloudOptimizerDigiTwin:
             # Default initial guesses if none provided
             initial_guesses = torch.cat(
                 [
-                    (torch.rand(3, self.env.config.initial_guesses_nr * self.mesh_nr_) * 8.0 - 4.0),
-                    torch.rand(3, self.env.config.initial_guesses_nr * self.mesh_nr_) * 8.0 - 4.0,
+                    (torch.rand(3, self.env.config.initial_guesses_nr * self.mesh_nr_) * 0.5 - 0.25),
+                    torch.rand(3, self.env.config.initial_guesses_nr * self.mesh_nr_) * 1.0 - 0.5,
                 ]
             ).T.to(
                 self.env.device
@@ -77,9 +77,9 @@ class PointCloudOptimizerDigiTwin:
         self.pc_ = point_cloud_tensor
         # Create an optimizer for all initial guesses
         if self.env.config.optimize_zoom:
-            optimizer = optim.Adam([initial_guesses, initial_size_guess], lr=self.env.config.lr)
+            optimizer = optim.Adam([initial_guesses, initial_size_guess], lr=self.env.config.lr) #, weight_decay=0.01)
         else:
-            optimizer = optim.Adam([initial_guesses], lr=self.env.config.lr)
+            optimizer = optim.Adam([initial_guesses], lr=self.env.config.lr)#, weight_decay=0.01)
 
         # Store losses for each guess
         losses = []
@@ -192,7 +192,7 @@ class PointCloudOptimizerDigiTwin:
         print(" ----- DONE -----")
         # Convert losses to a tensor and select the best 5
         # return initial_guesses.detach().numpy(), losses
-        print(losses)
+        # print(losses)
         if batch_reduction == "min":
             losses = torch.stack(losses).min(dim=0)[
                 0
@@ -213,7 +213,7 @@ class PointCloudOptimizerDigiTwin:
 
         # Get the top 5 parameters and their corresponding losses
 
-        print(top_indices)
+        # print(top_indices)
 
         top_params = []
         top_losses = []
@@ -226,7 +226,7 @@ class PointCloudOptimizerDigiTwin:
             top_params.append(a)
             top_losses.append(b)
 
-        print(top_params, top_losses)
+        # print(top_params, top_losses)
 
         # top_params = [[mesh_batch_guesses[i][ti] for ti in top_indices] for i in range(0, self.mesh_nr_)]
         # top_losses = [[splt[i][ti] for ti in top_indices] for i in range(0, self.mesh_nr_)]
@@ -243,7 +243,7 @@ class PointCloudOptimizerDigiTwin:
                 )
 
         print(Markdown(f"- *initial_size_guess* = {initial_size_guess}"))
-        print(f"{top_indices[0][0]=}")
+        # print(f"{top_indices[0][0]=}")
 
         for key, val in self.env.transformed_targeted_pcds.items():
             # print(key, val)
@@ -253,9 +253,9 @@ class PointCloudOptimizerDigiTwin:
         print(Markdown(f"- *top_params* = {top_params}"))
         if self.save_files:
             _transformed_mesh = None
-            print(f"{self.env.piece_targets}: {len(self.env.piece_targets)}")
+            # print(f"{self.env.piece_targets}: {len(self.env.piece_targets)}")
             for i in range(len(self.env.piece_targets)):
-                print(f"{i=} asdfgtredcv")
+                # print(f"{i=} asdfgtredcv")
                 transform_function = self.env.getTransformFunction(self.env.piece_targets[i])
                 _transformed_mesh2 = transform_function(self.env, top_params[i][0], 1.0).detach()
                 if _transformed_mesh is None:
@@ -289,7 +289,7 @@ class PointCloudOptimizerDigiTwin:
         prior_array.append(prior_item)
         prior_array = prior_array[1:]
 
-        print(f"{prior_array=}")
+        # print(f"{prior_array=}")
 
         for fit_iteration_priors in prior_array:
             losses = [x for x in fit_iteration_priors if x.group == "Losses"]
@@ -303,7 +303,7 @@ class PointCloudOptimizerDigiTwin:
 
             iterator_targets = iterator.pcs if isinstance(iterator.pcs, list) else [iterator.pcs]
             self.env.target_pieces(iterator_targets)
-            print(f"{iterator_targets=}, {self.env.piece_targets}")
+            # print(f"{iterator_targets=}, {self.env.piece_targets}")
             self.env.update_fixtures(fixtures_dict)
             self.env.attach_config(PCDConfig())
             config[-1].apply()(self.env)  # get last config
@@ -312,11 +312,11 @@ class PointCloudOptimizerDigiTwin:
                 self.env.pipe_initial_guess()
                 self.env.target = self.env.target * self.env.config.scaling_factor  # idk why:((((
 
-            print(self.env.pcds)
-            print(self.env.config.__dict__)
-            print(self.env.config.initial_guesses)
+            # print(self.env.pcds)
+            # print(self.env.config.__dict__)
+            # print(self.env.config.initial_guesses)
             top_params, top_losses = self.fit_pointclouds(losses, batch_reduction=batch_reduction)
-            print(f"{top_params=}")
+            # print(f"{top_params=}")
 
             iterator.apply()(self.env, top_params[0][0])  # iterate to next environment
 

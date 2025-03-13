@@ -13,7 +13,7 @@ TABLE_FIT_BLOCK
     default
 
 .optimize @mean
-    MB4 in @TARGET
+    MB4 in @TARGET with smooth 2
 
 .fit MB4 and remove
 
@@ -29,18 +29,20 @@ PIECE_FIT_BLOCK
     density=500
     no refresh_target
     lr=1e-1
+    update every 50 epochs and drop max loss on update
 
 .fixture for all [CF125, CP33, PH1.5E]
     fix_rotation @Z
 
 .optimize @mean
-    L0=all [CF125, CP33, PH1.5E] in @TARGET; L0 * 3.0
-    L1=all [CF125, CP33, PH1.5E] include @TARGET; L1 * 3.0
-    L2=PH1.5E on @stored(MB4); L2 * 0.2
-    L3=CP33 on PH1.5E; L3 * 3.0
+    L0=all [CF125, CP33, PH1.5E] in @TARGET; L0 * 4.0
+    L1=all [CF125, CP33, PH1.5E] include @TARGET; L1 * 6.0
+    L2=PH1.5E on @stored(MB4); L2 * 0.1
+    L3=CP33 on PH1.5E; L3 * 0.1
     all [CP33, PH1.5E] no overlap ("mean", 0.2)
 
-.fit all [CF125, CP33, PH1.5E]
+.fit all [CF125, CP33, PH1.5E] with smooth 4
+
 
 
 

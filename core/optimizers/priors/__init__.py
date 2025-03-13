@@ -12,6 +12,7 @@ from core.optimizers.manip import transform_pc
 import copy
 from core.utils.mask_pointcloud_utils import remove_table_from_scene, remove_below_table_from_scene
 from typing import Dict, Any
+import trimesh
 
 
 def get_name_from_file(file_path):
@@ -198,6 +199,9 @@ class Environment:
         config: PCDConfig = None,
         device="cpu",
     ):
+        self.mesh_paths = {}
+        self.mesh_vertex_centroids = {}
+        
         self.pcds = pcds
         self.copy_of_pcds = copy.deepcopy(pcds)
         self.names = list(pcds.keys()) if pcds is not None else None
@@ -312,6 +316,22 @@ class Environment:
             )
             for m in self.paths
         }
+        def center_pcd(pc, centroid=None):
+            if centroid is None:
+                centroid = pc.mean(dim=0, keepdim=True)
+            return pc - centroid.to(pc.device)
+
+        def get_centroid(pc):
+            centroid = pc.mean(dim=0, keepdim=True)
+            return centroid
+        
+        
+        self.mesh_paths = {get_name_from_file(m): m for m in self.paths}
+        meshes_uncentered = {name_ : trimesh.load_mesh(mesh_path) for name_, mesh_path in self.mesh_paths.items()}
+        meshes_centroids = {name_: self.config.scaling_factor * get_centroid(torch.Tensor(m.vertices)) for name_, m in meshes_uncentered.items()}
+
+        self.pcds = {k : center_pcd(p, meshes_centroids[k]) for k, p in self.pcds.items()}
+
         if refresh_target and isinstance(self.obj_target_scene_path, str):
             self.set_target(self.obj_target_scene_path)
 

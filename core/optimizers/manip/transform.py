@@ -1,7 +1,7 @@
 import torch
 
 
-def transform_pc(pc, params, sz=1, fix_rotation_only_on_z=False, regress_only_rotation=False):
+def transform_pc(pc, params, sz=1, fix_rotation_only_on_z=False, regress_only_rotation=False, centroid=None):
     # Extract parameters (assumed to require gradients)
     tx, ty, tz, rx, ry, rz = params
 
@@ -53,7 +53,17 @@ def transform_pc(pc, params, sz=1, fix_rotation_only_on_z=False, regress_only_ro
     if regress_only_rotation:
         translation = torch.stack([tx.detach(), ty.detach(), tz.detach()]).to(pc.device)
 
-    # Apply transformations: Rotation → Scaling → Translation
-    transformed_pc = (pc @ R.T) * sz + translation
+    if centroid is None:
+        centroid = torch.Tensor([0.0, 0.0, 0.0]).to(pc.device)
+    # print(f"[*] centroid={pc.mean(dim=0, keepdim=True)}")
+    # Apply rotation around centroid
+    if regress_only_rotation:
+    
+        centered_pc = pc - centroid # Translate to origin
+        rotated_pc = centered_pc @ R.T  # Rotate around Y (Z in your case)
+        transformed_pc = rotated_pc + centroid + translation # Translate back to original position
+    else:
+        # Apply transformations: Rotation → Scaling → Translation
+        transformed_pc = ((pc - centroid) @ R.T) * sz + translation + centroid
 
     return transformed_pc.to(pc.device)

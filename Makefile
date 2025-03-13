@@ -1,5 +1,5 @@
 build:
-	python3 main.py
+	python3.11 main.py
 	echo
 	echo "Done"
 	echo "Check log.txt"
@@ -11,7 +11,7 @@ install-dev:
 	echo "Installed all deps!"
 
 visualize:
-	python3 visualize.py
+	python3.11 visualize.py
 	echo
 	echo "Saved in combined_transformed_mesh.obj"
 
@@ -29,7 +29,7 @@ help:
 report:
 	cp ./logs/log.txt ./logs/.backup__log.txt
 	[ "$(check)" != "log" ] && cp ./logs/$(check).txt ./logs/log.txt || true
-	python3 visualize.py
+	python3.11 visualize.py
 	@bash -c 'NAME=./reports/$(check)_$$(date +%s%3N); mkdir -p $$NAME; mv ./logs/log.txt $$NAME/; mv ./combined_transformed_mesh.obj $$NAME'
 	cp ./logs/.backup__log.txt ./logs/log.txt
 

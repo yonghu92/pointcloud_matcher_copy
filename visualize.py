@@ -24,6 +24,9 @@ from main import PROGRAM
 from core.optimizers.priors import get_name_from_file
 
 
+def center_pcd(pc):
+    centroid = pc.mean(dim=0, keepdim=True)
+    return pc - centroid
 def transform_combine_and_save(
     mesh_paths,
     fixtures: dict,
@@ -61,9 +64,13 @@ def transform_combine_and_save(
     for mesh_path, params in zip(mesh_paths, params_list):
         # Load mesh
         mesh = trimesh.load_mesh(mesh_path)
+        # mesh.vertices = center_pcd(torch.Tensor(mesh.vertices).to("cpu"))
 
         # Extract transformation parameters
         mesh.vertices = mesh.vertices * scaling_factor  # Get vertices tensor
+        
+        # Center the mesh
+        mesh.vertices = torch.Tensor(mesh.vertices) - torch.Tensor(mesh.vertices).mean(dim=0, keepdim=True)
 
         # Apply rotations in Z-Y-X order and translation
         mesh.vertices = fixtures.get(get_name_from_file(mesh_path), None)._external_transform(
