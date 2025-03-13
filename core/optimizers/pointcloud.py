@@ -156,14 +156,16 @@ class PointCloudOptimizerDigiTwin:
                     if self.env.config.drop_max_loss_on_update:
                         with torch.no_grad():
                             pieces_nr = self.env.targeted_pieces_size
-                            max_loss_idx = torch.argmax(batch_loss)
-                            min_loss_idx = torch.argmin(batch_loss)
+                            max_loss_idx = torch.argmax(batch_loss).to(self.env.device)
+                            min_loss_idx = torch.argmin(batch_loss).to(self.env.device)
 
                             replace_indices = (
-                                torch.arange(pieces_nr) * initial_guesses_nr + max_loss_idx
+                                torch.arange(pieces_nr).to(self.env.device) * initial_guesses_nr
+                                + max_loss_idx
                             )
                             good_indices = (
-                                torch.arange(pieces_nr) * initial_guesses_nr + min_loss_idx
+                                torch.arange(pieces_nr).to(self.env.device) * initial_guesses_nr
+                                + min_loss_idx
                             )
 
                             print(f"{max_loss_idx=} {min_loss_idx=}")
