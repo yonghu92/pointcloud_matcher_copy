@@ -1,5 +1,7 @@
 import torch
-from pytorch3d.ops import knn_points
+
+# from pytorch3d.ops import knn_points
+from core.optimizers.manip.knn_points import knn_points
 
 
 def remove_table_from_scene(scene_pcd: torch.Tensor, table_pcd: torch.Tensor, threshold: float):
@@ -55,7 +57,7 @@ def remove_below_table_from_scene(
     knn = knn_points(scene_pcd, table_pcd, K=1)
 
     # Get nearest neighbor distances
-    distances = knn.dists.squeeze(0).squeeze(-1)  # Shape: (N,)
+    distances = knn[0].squeeze(0).squeeze(-1)  # Shape: (N,)
     too_close_mask = distances < threshold
 
     # Get the maximum z-value of the table (highest point)
