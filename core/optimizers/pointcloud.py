@@ -162,18 +162,21 @@ class PointCloudOptimizerDigiTwin:
                             replace_indices = (
                                 torch.arange(pieces_nr).to(self.env.device) * initial_guesses_nr
                                 + max_loss_idx
-                            )
+                            ).to(self.env.device)
                             good_indices = (
                                 torch.arange(pieces_nr).to(self.env.device) * initial_guesses_nr
                                 + min_loss_idx
-                            )
+                            ).to(self.env.device)
 
                             print(f"{max_loss_idx=} {min_loss_idx=}")
                             print(f"{replace_indices=} {good_indices=}")
 
                             initial_guesses[replace_indices] = (
                                 initial_guesses[good_indices]
-                                + torch.rand(*initial_guesses[good_indices].shape) * 0.1
+                                + torch.rand(*initial_guesses[good_indices].shape).to(
+                                    self.env.device
+                                )
+                                * 0.1
                                 - 0.05
                             )
                     # argmax here
