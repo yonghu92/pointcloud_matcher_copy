@@ -1,6 +1,6 @@
-from pytorch3d.io import load_objs_as_meshes, save_obj
-from pytorch3d.transforms import RotateAxisAngle, Translate
-from pytorch3d.structures import join_meshes_as_batch
+import trimesh
+import numpy as np
+import torch
 
 
 def get_source(piece, src="OBJ"):
@@ -60,38 +60,35 @@ def transform_combine_and_save(
 
     for mesh_path, params in zip(mesh_paths, params_list):
         # Load mesh
-        mesh = load_objs_as_meshes([mesh_path], device=device)
+        mesh = trimesh.load_mesh(mesh_path)
 
         # Extract transformation parameters
-        tx, ty, tz, rx, ry, rz = params.squeeze().tolist()
-        verts = mesh.verts_packed() * scaling_factor  # Get vertices tensor
+        mesh.vertices = mesh.vertices * scaling_factor  # Get vertices tensor
 
         # Apply rotations in Z-Y-X order and translation
-        transformed_verts = fixtures.get(get_name_from_file(mesh_path), None)._external_transform(
-            verts, params.squeeze(), 1.0
+        mesh.vertices = fixtures.get(get_name_from_file(mesh_path), None)._external_transform(
+            torch.Tensor(mesh.vertices), params.squeeze(), 1.0
         )
 
-        # Scale the transformed vertices before storing them
-        transformed_verts /= scaling_factor
+        mesh.vertices = torch.Tensor(mesh.vertices)
 
-        # Update mesh with transformed and scaled vertices
-        transformed_mesh = mesh.offset_verts((transformed_verts - mesh.verts_packed()))
+        # Scale the transformed vertices before storing them
+        mesh.vertices /= scaling_factor * scaling_factor  # idk why:()
+        mesh.vertices = torch.Tensor(mesh.vertices)
+
+        transformed_mesh = trimesh.Trimesh(vertices=mesh.vertices, faces=mesh.faces)
 
         # Store transformed mesh
         transformed_meshes.append(transformed_mesh)
 
     # Combine all transformed meshes into a single batch
-    combined_mesh = join_meshes_as_batch(transformed_meshes)
-
-    # Extract vertices and faces for saving
-    combined_verts = combined_mesh.verts_packed()
-    combined_faces = combined_mesh.faces_packed()
+    combined_mesh = trimesh.util.concatenate(transformed_meshes)
 
     # Unscale the combined mesh before saving
-    combined_verts /= scaling_factor
 
     # Save the combined mesh to an OBJ file
-    save_obj(output_path, combined_verts, combined_faces)
+    combined_mesh.export(output_path)
+
     print(f"Combined mesh saved to {output_path}")
 
 
