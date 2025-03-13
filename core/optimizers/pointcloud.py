@@ -66,7 +66,7 @@ class PointCloudOptimizerDigiTwin:
             initial_guesses = torch.tensor(torch.stack(initial_guesses), requires_grad=True).to(
                 self.env.device
             )
-        initial_size_guess = torch.tensor([1.0], requires_grad=True)
+        initial_size_guess = torch.tensor([1.0], requires_grad=True).to(self.env.device)
         initial_guesses_nr = int(initial_guesses.shape[0] / self.env.targeted_pieces_size)
         self.env.config.initial_guesses_nr = initial_guesses_nr
         print(initial_guesses)
