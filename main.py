@@ -122,10 +122,10 @@ PROGRAM = [
     FixTransformPrior("CF125", "Z", False),
     FixTransformPrior("CP33", "Z", False),
     FixTransformPrior("PH1.5E", "Z", False),
-    InclusionPrior(["CF125", "CP33", "PH1.5E"], point_reduction="mean", chamfer_average_among=10)
+    InclusionPrior(["CF125", "CP33", "PH1.5E"], point_reduction="mean", chamfer_average_among=4)
     * 4.0,
     ReverseInclusionPrior(
-        ["CF125", "CP33", "PH1.5E"], point_reduction="mean", chamfer_average_among=10
+        ["CF125", "CP33", "PH1.5E"], point_reduction="mean", chamfer_average_among=4
     )
     * 6.0,
     # ClosenessPrior("CF125", stored("MB4"), "Y") * 0.1,
