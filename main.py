@@ -135,24 +135,24 @@ PROGRAM = [
     # OverlapDiscouragePrior(["PH1.5E", "CF125"], "mean", 0.2) * 2.0,
     FitAndDontRemovePrior(["CF125", "CP33", "PH1.5E"]),
     # ---------
-    Begin("ROTATION_FIT_BLOCK"),
-    SetConfig(
-        initial_guesses_nr=None,
-        initial_guesses="piped",
-        epochs=500,
-        density=1500,
-        # break_on_threashold=0.001,
-        # update_every=25,
-        # drop_max_loss_on_update=True,
-        lr=5 * 1e-1,
-        refresh_target=False,
-    ),
-    FixTransformPrior("CF125", "Z", True),
-    FixTransformPrior("CP33", "Z", True),
-    FixTransformPrior("PH1.5E", "Z", True),
-    InclusionPrior(["CF125", "CP33", "PH1.5E"], point_reduction="mean", chamfer_average_among=4)
-    * 4.0,
-    FitAndDontRemovePrior(["CF125", "CP33", "PH1.5E"]),
+    # Begin("ROTATION_FIT_BLOCK"),
+    # SetConfig(
+    #     initial_guesses_nr=None,
+    #     initial_guesses="piped",
+    #     epochs=500,
+    #     density=1500,
+    #     # break_on_threashold=0.001,
+    #     # update_every=25,
+    #     # drop_max_loss_on_update=True,
+    #     lr=5 * 1e-1,
+    #     refresh_target=False,
+    # ),
+    # FixTransformPrior("CF125", "Z", True),
+    # FixTransformPrior("CP33", "Z", True),
+    # FixTransformPrior("PH1.5E", "Z", True),
+    # InclusionPrior(["CF125", "CP33", "PH1.5E"], point_reduction="mean", chamfer_average_among=4)
+    # * 4.0,
+    # FitAndDontRemovePrior(["CF125", "CP33", "PH1.5E"]),
 ]
 
 if __name__ == "__main__":
