@@ -1,1 +1,2 @@
 from core.optimizers.pointcloud import PointCloudOptimizerDigiTwin
+from core.optimizers.bayesian_pointcloud import BayesianDigitalTwinOptimizer

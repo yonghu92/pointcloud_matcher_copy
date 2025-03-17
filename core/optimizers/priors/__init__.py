@@ -9,6 +9,9 @@ import torch
 from core.optimizers.manip import chamfer_distance, joint_overlap_loss, closeness_loss
 from core.utils.losses import laplacian_loss_noneq
 from core.optimizers.manip import transform_pc
+
+from core.optimizers.pytensor_manip import pytensor_chamfer_loss, pytensor_transform_pc
+
 import copy
 from core.utils.mask_pointcloud_utils import remove_table_from_scene, remove_below_table_from_scene
 from typing import Dict, Any
@@ -198,9 +201,11 @@ class Environment:
         transform_fixtures: Dict[str, PriorInformation] = None,
         config: PCDConfig = None,
         device="cpu",
+        backend="torch"
     ):
         self.mesh_paths = {}
         self.mesh_vertex_centroids = {}
+        self.backend = backend
         
         self.pcds = pcds
         self.copy_of_pcds = copy.deepcopy(pcds)
@@ -334,6 +339,9 @@ class Environment:
 
         if refresh_target and isinstance(self.obj_target_scene_path, str):
             self.set_target(self.obj_target_scene_path)
+        
+        if self.backend == "pytensor":
+            self.pcds = {k : v.detach().cpu().numpy() for k, v in self.pcds.items()}
 
     def set_target(self, obj_target_scene_path: str):
         density = self.config.density
@@ -349,6 +357,10 @@ class Environment:
         self.obj_target_scene_path = (
             obj_target_scene_path if isinstance(obj_target_scene_path, str) else None
         )
+
+        if self.backend == "pytensor":
+            self.target = self.target.detach().cpu().numpy()
+
         return point_cloud.to(self.device)
 
     def getTransformFunction(self, name):
@@ -518,6 +530,8 @@ class InclusionPrior(PriorInformation):
 
     def apply(self, ind=None):
         def env_loss(env: Environment):
+            if env.backend == "pytensor":
+                return self.pytensor_apply()(env)
             return (
                 torch.stack(
                     [
@@ -536,6 +550,19 @@ class InclusionPrior(PriorInformation):
                 .to(env.device)
             )
 
+        return env_loss
+    
+    def pytensor_apply(self):
+        def env_loss(env: Environment):
+            assert env.backend == "pytensor", "Please use a pytensor env!"
+            assert len(self.pieces_name) == 1, "Please only use one piece for now!"
+            return (
+                pytensor_chamfer_loss(
+                    env.target,
+                    env.pcd_of(self.pieces_name[0], 0),
+                    single_directional=True
+                )
+            )
         return env_loss
 
 
@@ -639,6 +666,8 @@ class FixTransformPrior(PriorInformation):
         def env_transform(env: Environment, params, sz):
             # print(f"\n\n{env.is_training=}\n\n")
             # print(f"{env.pcd_of(self.pc)=}")
+            if env.backend == "pytensor":
+                return self.pytensor_apply()(env, params, sz)
             return transform_pc(
                 env.pcd_of(self.pc),
                 params,
@@ -647,6 +676,20 @@ class FixTransformPrior(PriorInformation):
                 regress_only_rotation=self.regress_only_rotation,
             )
 
+        return env_transform
+
+
+
+    def pytensor_apply(self):
+        def env_transform(env: Environment, params, sz):
+            assert env.backend == "pytensor", "Please use a pytensor env!"
+            tx, ty, tz, rx, ry, rz = params
+            return (
+                pytensor_transform_pc(
+                    env.pcd_of(self.pc),
+                    tx, ty, tz, rx, ry, rz
+                )
+            )
         return env_transform
 
     def _external_transform(self, pc, params, sz):

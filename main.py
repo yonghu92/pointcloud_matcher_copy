@@ -97,7 +97,7 @@ PROGRAM = [
     SetConfig(
         initial_guesses_nr=2,
         epochs=500,
-        density=500,
+        density=1500,
         # break_on_threashold=0.000001,
         refresh_target=True,
     ),
@@ -110,7 +110,7 @@ PROGRAM = [
     SetConfig(
         initial_guesses_nr=5,
         epochs=500,
-        density=500,
+        density=1500,
         # break_on_threashold=0.001,
         update_every=50,
         drop_max_loss_on_update=True,
