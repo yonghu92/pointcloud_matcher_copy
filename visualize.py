@@ -130,7 +130,10 @@ with open("logs/log.txt", "rb") as f:
 
 # Extract the first set of transformation parameters
 # Define paths to OBJ files (replace with your actual file paths)
-srcs = ["MB4", "CF125", "CP33", "PH1.5E"]
+srcs = list(params.keys())
+print(f"Found srcs: {srcs}")
+# srcs = ["MB4"]
+
 mesh_paths = get_sources(srcs)
 first_params = [params[x][0] for x in srcs]
 print(f"{first_params=}")

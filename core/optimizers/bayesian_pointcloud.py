@@ -12,6 +12,7 @@ from core.optimizers.priors import (
     FixTransformPrior,
 )
 import pytensor.tensor as pt
+import arviz as az
 
 def to_torch(tensor_var):
     """Convert PyMC TensorVariable to PyTorch tensor if needed."""
@@ -28,7 +29,7 @@ class BayesianDigitalTwinOptimizer:
         self.save_files = save_files
         self.env = env
 
-    def fit_pointclouds(self, priors: list[PriorInformation], disp_=True, batch_reduction="max"):
+    def fit_pointclouds(self, priors: list[PriorInformation], disp_=True, batch_reduction="max", draws=100, tune=100):
         initial_guesses = self.env.config.initial_guesses
         self.mesh_nr_ = self.env.targeted_pieces_size
         initial_guesses_nr = self.env.config.initial_guesses_nr
@@ -72,14 +73,13 @@ class BayesianDigitalTwinOptimizer:
 
 
 
-        def cumulative_loss(params, scan, env):
+        def cumulative_loss(params, env):
             env.transformed_targeted_pcds = {}
             env.eval()
 
             for i in range(len(env.piece_targets)):
                 transform_function = env.getTransformFunction(env.piece_targets[i])
-                print(f"{params[2 * i]=}")
-                print(f"{params[2 * i + 1]=}")
+                
                 px, py, pz = params[2 * i]
                 rx, ry, rz = params[2 * i + 1]
                 transformed_mesh = transform_function(env, [px, py, pz, rx, ry, rz], initial_size_guess)
@@ -125,26 +125,41 @@ class BayesianDigitalTwinOptimizer:
 
             for obj_ind in range(len(self.env.piece_targets)):
                 params += [
-                    pm.Normal(f'position_{self.env.piece_targets[obj_ind]}', mu=0, sigma=1, shape=(3,)), 
-                    pm.Uniform(f'rotation_{self.env.piece_targets[obj_ind]}', lower=-np.pi, upper=np.pi,  shape=(3,))
+                    pm.Uniform(f'position_{self.env.piece_targets[obj_ind]}', lower=-np.pi, upper=np.pi, shape=(3,)), 
+                    pm.Uniform(f'rotation_{self.env.piece_targets[obj_ind]}', lower=-np.pi, upper=np.pi, shape=(3,))
                 ]
 
             print(f"{params=}")
+
+            # -- make transformed_pc - things
+
+            # dict_transformed = {}
+            # for obj_ind in range(len(self.env.piece_targets)):
+            #     dict_transformed[self.env.piece_targets[obj_ind]] = pm.Deterministic(f'transformed_{self.env.piece_targets[obj_ind]}', 
+            #         self.env.getTransformFunction(self.env.piece_targets[i])
+            #     )
             
+            loss_value = pm.Deterministic('loss_value', cumulative_loss(params, self.env))
             # Likelihood: minimize cumulative loss
-            loss = pm.sample('cumulative_loss', cumulative_loss(params, self.env.target, self.env))
+            loss = pm.Potential('loss', -100 * loss_value)
             
             # Sample using MCMC
-            trace = pm.sample(10, return_inferencedata=True)
-            best_params = trace.posterior.mean(dim=['chain', 'draw']).to_array()
+            
+            trace = pm.sample(draws=draws, tune=tune, chains=1, 
+                          step=pm.Metropolis(),  # Use Metropolis for more stability
+                          return_inferencedata=True)
+
+            # Extract the posterior means
+            result_summary = az.summary(trace)
+            print(f"{result_summary['mean']=}\n{result_summary['mean'].__dict__=}")
 
             def get_best_params(src_name):
-                best_positon = torch.tensor(best_params[f'position_{src_name}'])
-                best_rotation = torch.tensor(best_params[f'rotation_{src_name}'])
-                return torch.cat((best_positon, best_rotation), 1)
+                tx, ty, tz = result_summary['mean'][f'position_{src_name}[0]'], result_summary['mean'][f'position_{src_name}[1]'], result_summary['mean'][f'position_{src_name}[2]']
+                rx, ry, rz = result_summary['mean'][f'rotation_{src_name}[0]'], result_summary['mean'][f'rotation_{src_name}[1]'], result_summary['mean'][f'rotation_{src_name}[2]']
+                return torch.tensor([tx, ty, tz, rx, ry, rz], dtype=torch.float32).unsqueeze(0)
             
             top_params = torch.stack([get_best_params(src_name) for src_name in self.env.piece_targets])
-            self.env.set_top_params(top_params, top_losses=top_losses)
+            self.env.set_top_params(top_params, top_losses=None)
             return top_params, None
         
     def fit_pieces(self, priors: list[PriorInformation], batch_reduction="mean"):
@@ -190,7 +205,7 @@ class BayesianDigitalTwinOptimizer:
             # print(self.env.config.__dict__)
             # print(self.env.config.initial_guesses)
             top_params, top_losses = self.fit_pointclouds(losses, batch_reduction=batch_reduction)
-            # print(f"{top_params=}")
+            print(f"{top_params=}")
 
             iterator.apply()(self.env, top_params[0][0])  # iterate to next environment
 

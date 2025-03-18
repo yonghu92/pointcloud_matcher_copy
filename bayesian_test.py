@@ -97,14 +97,14 @@ PROGRAM = [
     SetConfig(
         initial_guesses_nr=1,
         epochs=500,
-        density=1500,
+        density=500,
         # break_on_threashold=0.000001,
         refresh_target=True,
     ),
     FixTransformPrior("MB4"),
     InclusionPrior(["MB4"], chamfer_average_among=1),
-    FitAndRemovePrior("MB4"),
-    Store("MB4"),
+    FitAndDontRemovePrior(["MB4"]),
+    # Store("MB4"),
     #### -------------------
     # Begin("PIECE_FIT_BLOCK"),
     # SetConfig(

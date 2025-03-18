@@ -681,7 +681,7 @@ class FixTransformPrior(PriorInformation):
 
 
     def pytensor_apply(self):
-        def env_transform(env: Environment, params, sz):
+        def env_transform(env: Environment, params, sz=None):
             assert env.backend == "pytensor", "Please use a pytensor env!"
             tx, ty, tz, rx, ry, rz = params
             return (
