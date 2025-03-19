@@ -55,6 +55,10 @@ def transform_pc(pc, params, sz=1, fix_rotation_only_on_z=False, regress_only_ro
 
     if centroid is None:
         centroid = torch.Tensor([0.0, 0.0, 0.0]).to(pc.device)
+    if not isinstance(pc, torch.Tensor):
+        centroid = centroid.cpu().detach().numpy()
+        R = R.cpu().detach().numpy()
+        translation = translation.cpu().detach().numpy()
     # print(f"[*] centroid={pc.mean(dim=0, keepdim=True)}")
     # Apply rotation around centroid
     if regress_only_rotation:
@@ -65,5 +69,7 @@ def transform_pc(pc, params, sz=1, fix_rotation_only_on_z=False, regress_only_ro
     else:
         # Apply transformations: Rotation → Scaling → Translation
         transformed_pc = ((pc - centroid) @ R.T) * sz + translation + centroid
-
+    if not isinstance(pc, torch.Tensor):
+        return transformed_pc
+        
     return transformed_pc.to(pc.device)

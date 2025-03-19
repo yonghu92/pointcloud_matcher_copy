@@ -50,6 +50,10 @@ def remove_below_table_from_scene(
         torch.Tensor: The removed points.
         torch.Tensor: The remaining points.
     """
+    if not isinstance(scene_pcd, torch.Tensor):
+        scene_pcd  = torch.tensor(scene_pcd)
+    if not isinstance(table_pcd, torch.Tensor):
+        table_pcd  = torch.tensor(table_pcd)
     scene_pcd = scene_pcd.unsqueeze(0) if scene_pcd.dim() == 2 else scene_pcd  # (1, N, 3)
     table_pcd = table_pcd.unsqueeze(0) if table_pcd.dim() == 2 else table_pcd  # (1, M, 3)
 

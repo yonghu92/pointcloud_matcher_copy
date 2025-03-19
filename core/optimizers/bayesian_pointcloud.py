@@ -29,7 +29,7 @@ class BayesianDigitalTwinOptimizer:
         self.save_files = save_files
         self.env = env
 
-    def fit_pointclouds(self, priors: list[PriorInformation], disp_=True, batch_reduction="max", draws=100, tune=100):
+    def fit_pointclouds(self, priors: list[PriorInformation], disp_=True, batch_reduction="max", draws=30, tune=30):
         initial_guesses = self.env.config.initial_guesses
         self.mesh_nr_ = self.env.targeted_pieces_size
         initial_guesses_nr = self.env.config.initial_guesses_nr
@@ -157,7 +157,8 @@ class BayesianDigitalTwinOptimizer:
                 tx, ty, tz = result_summary['mean'][f'position_{src_name}[0]'], result_summary['mean'][f'position_{src_name}[1]'], result_summary['mean'][f'position_{src_name}[2]']
                 rx, ry, rz = result_summary['mean'][f'rotation_{src_name}[0]'], result_summary['mean'][f'rotation_{src_name}[1]'], result_summary['mean'][f'rotation_{src_name}[2]']
                 return torch.tensor([tx, ty, tz, rx, ry, rz], dtype=torch.float32).unsqueeze(0)
-            
+            for key, val in self.env.transformed_targeted_pcds.items():
+                self.env.transformed_targeted_pcds_best[key] = self.env.transformed_targeted_pcds[key][0]
             top_params = torch.stack([get_best_params(src_name) for src_name in self.env.piece_targets])
             self.env.set_top_params(top_params, top_losses=None)
             return top_params, None

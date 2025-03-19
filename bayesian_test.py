@@ -103,8 +103,8 @@ PROGRAM = [
     ),
     FixTransformPrior("MB4"),
     InclusionPrior(["MB4"], chamfer_average_among=1),
-    FitAndDontRemovePrior(["MB4"]),
-    # Store("MB4"),
+    FitAndRemovePrior("MB4"),
+    Store("MB4"),
     #### -------------------
     # Begin("PIECE_FIT_BLOCK"),
     # SetConfig(

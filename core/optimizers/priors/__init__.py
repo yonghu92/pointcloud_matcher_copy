@@ -378,24 +378,43 @@ class Environment:
             self.obj_target_scene_path, num_points=self.config.density
         )  # Adjust based on your data
         target_point_cloud = self.config.scaling_factor * target_point_cloud
-
+        if self.backend == "pytensor":
+            target_point_cloud = target_point_cloud.cpu().detach().numpy()
+        old_backend = self.backend
+        self.eval()
+        self.backend = "torch"
         transform_function = self.getTransformFunction(obj_name)
+
+        def try_detach(x):
+            try:
+                return x.detach()
+            except:
+                return x
+        
+
+        def try_to(x, dev):
+            try:
+                return x.to(dev)
+            except:
+                return x
+
         fixed_transformed_table_pc = (
-            transform_function(self, obj_position_and_rotation, 1.0).detach()
+            try_detach(transform_function(self, obj_position_and_rotation, 1.0))
             / self.config.scaling_factor
         )
         fixed_target_pointcloud = target_point_cloud / self.config.scaling_factor
 
         # Remove the close points of the table mesh from the target pointcloud scene
         _, target_pointcloud_filter_table = remove_below_table_from_scene(
-            fixed_target_pointcloud.to(self.device),
-            fixed_transformed_table_pc.to(self.device),
+            try_to(fixed_target_pointcloud, self.device),
+            try_to(fixed_transformed_table_pc, self.device),
             0.01,
         )
 
         self.target = target_pointcloud_filter_table * self.config.scaling_factor
         self.removed[obj_name] = True
-
+        self.backend = old_backend
+        self.train()
         return target_pointcloud_filter_table
 
     def set_top_params(self, top_params, top_losses=None):
