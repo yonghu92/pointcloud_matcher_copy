@@ -112,20 +112,33 @@ class PointCloudOptimizerDigiTwin:
 
             self.env.train()
 
-            def get_lossstack_by_id(_gid):
-                st = torch.stack([loss_.apply(_gid)(self.env) for loss_ in priors])
+            def get_batchable_lossstack_for_allgids():
+                batchable_priors = [prior for prior in priors if prior.batched]
+                if list(batchable_priors) == []:
+                    return torch.tensor([0.0]).to(self.env.device)
+                st = torch.stack([loss_.apply()(self.env) for loss_ in batchable_priors])
                 if self.env.config.random_loss_select is None:
                     return st
                 else:
                     indices = torch.randperm(st.size(0))[: self.env.config.random_loss_select]
                     return st[indices]
 
-            my_loss_list_by_guess_id = [
-                get_lossstack_by_id(guess_ind).mean()  # here mean
-                for guess_ind in range(initial_guesses_nr)
-            ]
+            def get_lossstack_by_id(_gid):
+                unbatchable_priors = [prior for prior in priors if not prior.batched]
+                print(f"{list(unbatchable_priors)=}")
+                assert len(unbatchable_priors) == 0, "Please batch your losses (make loss.batch = True in __init__ or use premade batched losses)"
+                st = torch.stack([loss_.apply(_gid)(self.env) for loss_ in unbatchable_priors])
+                if self.env.config.random_loss_select is None:
+                    return st
+                else:
+                    indices = torch.randperm(st.size(0))[: self.env.config.random_loss_select]
+                    return st[indices]
 
-            my_loss_tensor_by_guess_id = torch.stack(my_loss_list_by_guess_id)
+            
+            my_batched_losses_for_all_ids = torch.sum(get_batchable_lossstack_for_allgids().to(self.env.device), 0)
+            # print(f"{my_batched_losses_for_all_ids.shape=} {my_loss_tensor_by_guess_id.shape=}")
+
+            my_loss_tensor_by_guess_id = my_batched_losses_for_all_ids / len(priors)
 
             if batch_reduction == "min":
                 total_loss = torch.min(my_loss_tensor_by_guess_id)
@@ -140,7 +153,7 @@ class PointCloudOptimizerDigiTwin:
             # Backpropagate
             total_loss.backward()
 
-            if epoch % 2 == 0 and disp_:
+            if epoch % 10 == 0 and disp_:
                 print(
                     Markdown(
                         f"- **Epoch** {epoch}, Total Loss: {total_loss.item()}; sz={initial_size_guess}; {my_loss_tensor_by_guess_id=}"

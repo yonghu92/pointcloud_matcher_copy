@@ -10,13 +10,15 @@ from core.optimizers.manip import chamfer_distance, joint_overlap_loss, closenes
 from core.utils.losses import laplacian_loss_noneq
 from core.optimizers.manip import transform_pc
 
-from core.optimizers.pytensor_manip import pytensor_chamfer_loss, pytensor_transform_pc
+from core.optimizers.pytensor_manip import pytensor_chamfer_loss, pytensor_transform_pc, pytensor_joint_overlap_loss
 
 import copy
 from core.utils.mask_pointcloud_utils import remove_table_from_scene, remove_below_table_from_scene
 from typing import Dict, Any
 import trimesh
 
+import pytensor.tensor as pt
+import cupy as np
 
 def get_name_from_file(file_path):
     return ".".join(file_path.split("/")[-1].split(".")[:-1])[:-4]
@@ -50,6 +52,11 @@ class PCDConfig:
         random_loss_select=None,
         drop_max_loss_on_update=False,
         optimize_zoom=False,
+        draws=30,
+        tune=30,
+        optimizer='Adam',
+        standardize_loss=False,
+        chains=1
     ):
         self.density = density
         self.scaling_factor = scaling_factor
@@ -63,6 +70,11 @@ class PCDConfig:
         self.random_loss_select = random_loss_select
         self.drop_max_loss_on_update = (drop_max_loss_on_update,)
         self.optimize_zoom = optimize_zoom
+        self.draws = draws
+        self.tune = tune
+        self.optimizer = optimizer
+        self.standardize_loss = standardize_loss
+        self.chains = chains
 
     def is_piped(self):
         return self.initial_guesses == "piped"
@@ -72,6 +84,7 @@ class PriorInformation:
     def __init__(self, *args):
         self.type = None
         self.group = None
+        self.batched = False
         pass
 
     def apply(self, *args):
@@ -134,6 +147,10 @@ class AbstractPriorLoss(PriorInformation):
             for param in params
         ), "Operations are only supported by 'Losses' priors and constants or tensors"
 
+        if all(param.batched for param in params if isinstance(param, PriorInformation)):
+            self.batched = True
+        else:
+            self.batched = False
         self.operation = operation
         self.op_name = "Unnamed"
         if isinstance(operation, str):
@@ -162,6 +179,8 @@ class AbstractPriorLoss(PriorInformation):
         def env_loss(env: "Environment"):
             def t(value, convert=True):
                 if convert:
+                    if env.backend == "pytensor":
+                        return value
                     return torch.tensor(value, dtype=torch.float32, device=env.device)
                 else:
                     return value
@@ -342,6 +361,8 @@ class Environment:
         
         if self.backend == "pytensor":
             self.pcds = {k : v.detach().cpu().numpy() for k, v in self.pcds.items()}
+        for k, v in self.pcds.items():
+            print(f"{k}: {v.shape}")
 
     def set_target(self, obj_target_scene_path: str):
         density = self.config.density
@@ -453,15 +474,18 @@ class IdenticalPrior(PriorInformation):
 
         self.chamfer_average_among = kwargs.get("chamfer_average_among", 1)
         self.pieces_name = args[0]
+        self.batched = True
 
     def apply(self, ind=None):
         def env_loss(env: Environment):
+            initial_guesses_nr = env.config.initial_guesses_nr
             return chamfer_distance(
-                env.target.unsqueeze(0),
-                torch.cat(env.pcd_of(self.pieces_name, ind)).unsqueeze(0),
+                torch.stack([env.target] * initial_guesses_nr),
+                torch.stack([torch.cat(env.pcd_of(self.pieces_name, _i)) for _i in range(initial_guesses_nr)]),
                 point_reduction=self.point_reduction,
                 k=self.chamfer_average_among,
                 # single_directional=True,
+                batch_reduction=None
             )
 
         return env_loss
@@ -481,17 +505,38 @@ class ReverseInclusionPrior(PriorInformation):
 
         self.chamfer_average_among = kwargs.get("chamfer_average_among", 1)
         self.pieces_name = args[0]
+        self.batched = True
 
     def apply(self, ind=None):
         def env_loss(env: Environment):
+            if env.backend == "pytensor":
+                return self.pytensor_apply()(env)
+            
+            initial_guesses_nr = env.config.initial_guesses_nr
             return chamfer_distance(
-                env.target.unsqueeze(0),
-                torch.cat(env.pcd_of(self.pieces_name, ind)).unsqueeze(0),
+                torch.stack([env.target] * initial_guesses_nr),
+                torch.stack([torch.cat(env.pcd_of(self.pieces_name, _i)) for _i in range(initial_guesses_nr)]),
                 point_reduction=self.point_reduction,
                 k=self.chamfer_average_among,
                 single_directional=True,
+
+                batch_reduction=None
             )
 
+        return env_loss
+    
+
+    
+    def pytensor_apply(self):
+        def env_loss(env: Environment):
+            assert env.backend == "pytensor", "Please use a pytensor env!"
+            # assert len(self.pieces_name) == 1, "Please only use one piece for now!"
+            
+            return pytensor_chamfer_loss(
+                env.target,
+                pt.concatenate([piece for piece in env.pcd_of(self.pieces_name, 0)], axis=0),
+                single_directional=True
+            )
         return env_loss
 
 
@@ -505,6 +550,7 @@ class ClosenessPrior(PriorInformation):
         """
         self.type = "ClosenessPrior"
         self.group = "Losses"
+        self.batched = True
 
         assert len(args) == 2 or len(args) == 3
 
@@ -515,15 +561,13 @@ class ClosenessPrior(PriorInformation):
 
     def apply(self, ind=None):
         def env_loss(env: Environment):
+            initial_guesses_nr = env.config.initial_guesses_nr
             return (
                 closeness_loss(
-                    env.pcd_of(self.target_name, ind),
-                    env.pcd_of(self.piece_name, ind),
+                    torch.stack([env.pcd_of(self.target_name, _i) for _i in range(initial_guesses_nr)]),
+                    torch.stack([env.pcd_of(self.piece_name, _i) for _i in range(initial_guesses_nr)]),
                     axis=self.axis,
                 )
-                .to(env.device)
-                .mean()
-                .to(env.device)
             )
 
         return env_loss
@@ -538,6 +582,7 @@ class InclusionPrior(PriorInformation):
         """
         self.type = "InclusionPrior"
         self.group = "Losses"
+        self.batched = True
 
         assert len(args) == 1
         assert isinstance(args[0], list)
@@ -551,36 +596,37 @@ class InclusionPrior(PriorInformation):
         def env_loss(env: Environment):
             if env.backend == "pytensor":
                 return self.pytensor_apply()(env)
-            return (
+            initial_guesses_nr = env.config.initial_guesses_nr
+            _x = (
                 torch.stack(
                     [
                         chamfer_distance(
-                            piece.unsqueeze(0).to(env.device),
-                            env.target.unsqueeze(0).to(env.device),
+                            torch.stack([env.pcd_of(piece_name, _i).to(env.device) for _i in range(initial_guesses_nr)]),
+                            torch.stack([env.target.to(env.device)] * initial_guesses_nr),
                             single_directional=True,
                             point_reduction=self.point_reduction,
                             k=self.chamfer_average_among,
+                            batch_reduction=None
                         )
-                        for piece in env.pcd_of(self.pieces_name, ind)
+                        for piece_name in self.pieces_name
                     ]
                 )
                 .to(env.device)
-                .mean()
-                .to(env.device)
             )
+            return torch.mean(_x, 0)
 
         return env_loss
     
     def pytensor_apply(self):
         def env_loss(env: Environment):
             assert env.backend == "pytensor", "Please use a pytensor env!"
-            assert len(self.pieces_name) == 1, "Please only use one piece for now!"
+            # assert len(self.pieces_name) == 1, "Please only use one piece for now!"
             return (
-                pytensor_chamfer_loss(
+                pt.stack([pytensor_chamfer_loss(
                     env.target,
-                    env.pcd_of(self.pieces_name[0], 0),
+                    piece,
                     single_directional=True
-                )
+                ) for piece in env.pcd_of(self.pieces_name, 0)]).mean()
             )
         return env_loss
 
@@ -625,6 +671,7 @@ class OverlapDiscouragePrior(PriorInformation):
         """
         self.type = "OverlapDiscouragePrior"
         self.group = "Losses"
+        self.batched = True
         assert len(args) <= 3 and len(args) > 0
         assert isinstance(args[0], list)
         if len(args) <= 1:
@@ -643,12 +690,31 @@ class OverlapDiscouragePrior(PriorInformation):
 
     def apply(self, ind=None):
         def env_loss(env: Environment):
-            return joint_overlap_loss(
-                env.pcd_of(self.pieces_name, ind),
+            if env.backend == "pytensor":
+                return self.pytensor_apply()(env)
+            initial_guesses_nr = env.config.initial_guesses_nr
+            return torch.mean(joint_overlap_loss(
+                [
+                    torch.stack([
+                        env.pcd_of(pcname, _i) 
+                        for _i in range(initial_guesses_nr)
+                    ]) for pcname in self.pieces_name
+                ],
+                chamfer_reduction=self.chamfer_reduction,
+                decay_factor=self.loss_decay_factor,
+            ), 0)
+
+        return env_loss
+    
+    def pytensor_apply(self):
+        def env_loss(env: Environment):
+            assert env.backend == "pytensor", "Please use a pytensor env!"
+            # assert len(self.pieces_name) == 1, "Please only use one piece for now!"
+            return pytensor_joint_overlap_loss(
+                env.pcd_of(self.pieces_name, 0),
                 chamfer_reduction=self.chamfer_reduction,
                 decay_factor=self.loss_decay_factor,
             ).mean()
-
         return env_loss
 
 
@@ -733,7 +799,7 @@ class FitAndRemovePrior(PriorInformation):
     def apply(self):
         def env_transform(env: Environment, params):
             env.remove_from_target(self.pcs, params)
-            visualize_pkl_tensor(env.target.cpu(), filename="1-target-no_table.png")
+            visualize_pkl_tensor(env.target.cpu() / env.config.scaling_factor, filename="1-target-no_table.png")
 
         return env_transform
 
@@ -775,7 +841,11 @@ class SetConfig(PriorInformation):
             env.config.update_every = self.args.get("update_every", None)
             env.config.random_loss_select = self.args.get("random_loss_select", None)
             env.config.optimize_zoom = self.args.get("optimize_zoom", False)
-
+            env.config.draws = self.args.get("draws", 30)
+            env.config.tune = self.args.get("tune", 30)
+            env.config.optimizer = self.args.get("optimizer", 'Adam')
+            env.config.standardize_loss = self.args.get("standardize_loss", False)
+            env.config.chains = self.args.get("chains", 1)
         return env_transform
 
 

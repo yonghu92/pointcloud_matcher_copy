@@ -132,7 +132,7 @@ PROGRAM = [
     ClosenessPrior("PH1.5E", stored("MB4"), "Y") * 0.10,
     ClosenessPrior("CP33", "PH1.5E", "Y") * 0.10,
     OverlapDiscouragePrior(["CP33", "PH1.5E"], "mean", 0.2) * 1.0,
-    # OverlapDiscouragePrior(["PH1.5E", "CF125"], "mean", 0.2) * 2.0,
+    # # OverlapDiscouragePrior(["PH1.5E", "CF125"], "mean", 0.2) * 2.0,
     FitAndDontRemovePrior(["CF125", "CP33", "PH1.5E"]),
     # ---------
     # Begin("ROTATION_FIT_BLOCK"),
@@ -154,6 +154,15 @@ PROGRAM = [
     # * 4.0,
     # FitAndDontRemovePrior(["CF125", "CP33", "PH1.5E"]),
 ]
+
+
+
+# from core.utils.obj_utils import scale_obj_file
+
+# scale_obj_file("./small_model/target_scene/OBJ/test_3d_model.obj",
+# 0.1, "TEST_SCALED_SCENE.obj")
+
+# exit(0)
 
 if __name__ == "__main__":
 

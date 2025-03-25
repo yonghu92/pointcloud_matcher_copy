@@ -47,5 +47,5 @@ def closeness_loss(pcd1, pcd2, axis="Y"):
 
     # Calculate Euclidean distance between these points
     distances = torch.norm(max_z_points - min_z_points, dim=1)  # Shape: (B,)
-
+    # print(f"{distances=} {distances.shape=}")
     return distances

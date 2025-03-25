@@ -1,2 +1,3 @@
 from core.optimizers.pytensor_manip.chamfer_distance import pytensor_chamfer_loss
 from core.optimizers.pytensor_manip.transform import pytensor_transform_pc
+from core.optimizers.pytensor_manip.joint_overlap import pytensor_joint_overlap_loss

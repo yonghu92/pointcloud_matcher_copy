@@ -124,6 +124,31 @@ def joint_overlap_loss_optim_fast(pcd_array: list[torch.Tensor], decay_factor=0.
 
 def joint_overlap_loss(pcd_array: list[torch.Tensor], chamfer_reduction="mean", decay_factor=0.5):
     N = len(pcd_array)
+    loss_overlap = None
+    for i in range(N):
+        current_pcd = pcd_array[i]  # Shape (P, D)
+        other_pcds = [pcd_array[j] for j in range(N) if j != i]  # Avoids concatenation overhead
+        # print(f"{current_pcd.shape=}")
+        # Compute Chamfer distance iteratively
+        chamfer_dist_sum = chamfer_distance(
+            current_pcd,
+            torch.cat(other_pcds),
+            single_directional=True,
+            point_reduction=chamfer_reduction,
+            batch_reduction=None
+        )
+        _x = torch.atan(1.0 / (chamfer_dist_sum * decay_factor))
+        # print(f"{_x=}")
+        # Apply atan transformation
+        if i == 0:
+            loss_overlap = _x.to(pcd_array[0].device).unsqueeze(0)
+        else:
+            loss_overlap = torch.cat([loss_overlap, _x.unsqueeze(0)])
+
+    return loss_overlap
+
+def unbatched_joint_overlap_loss(pcd_array: list[torch.Tensor], chamfer_reduction="mean", decay_factor=0.5):
+    N = len(pcd_array)
     loss_overlap = torch.zeros(N, device=pcd_array[0].device)
 
     for i in range(N):

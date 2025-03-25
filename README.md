@@ -13,12 +13,21 @@ brew install pipx   # on MacOS
 pipx install virtualenv
 virtualenv venv
 source venv/bin/activate
-./install.sh
+# ./install.sh -- no longer necesarry as removed   pytorch3d as a dependency
 pip install -r requirements.txt
 ```
 
 ```sh
 python3 main.py
+# or 
+make
+
+
+
+
+
+# and then
+make visualize
 ```
 
 To package application, run

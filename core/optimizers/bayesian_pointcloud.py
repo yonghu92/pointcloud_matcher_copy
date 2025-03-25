@@ -96,15 +96,15 @@ class BayesianDigitalTwinOptimizer:
                 if env.config.random_loss_select is None:
                     return st
                 else:
-                    indices = torch.randperm(st.size(0))[: env.config.random_loss_select]
+                    assert False, "Random loss select not supported by the bayesian optimizer!"
                     return st[indices]
 
             my_loss_list_by_guess_id = [
-                get_lossstack_by_id(guess_ind).mean()  # here mean
+                get_lossstack_by_id(guess_ind)  # here mean
                 for guess_ind in range(initial_guesses_nr)
             ]
 
-            my_loss_tensor_by_guess_id = pt.stack(my_loss_list_by_guess_id)
+            my_loss_tensor_by_guess_id = pt.stack(my_loss_list_by_guess_id).mean(axis=1)
 
             if batch_reduction == "min":
                 total_loss = pt.min(my_loss_tensor_by_guess_id)
@@ -116,7 +116,7 @@ class BayesianDigitalTwinOptimizer:
                 total_loss = pt.mean(my_loss_tensor_by_guess_id)
             else:
                 raise Exception("No such batch_reduction")
-            return total_loss
+            return np.log(total_loss + 1e-7)
         
         # Run MCMC in PyMC
         with pm.Model() as model:
@@ -125,28 +125,29 @@ class BayesianDigitalTwinOptimizer:
 
             for obj_ind in range(len(self.env.piece_targets)):
                 params += [
-                    pm.Uniform(f'position_{self.env.piece_targets[obj_ind]}', lower=-np.pi, upper=np.pi, shape=(3,)), 
+                    pm.Uniform(f'position_{self.env.piece_targets[obj_ind]}', lower=-20.0, upper=20.0, shape=(3,)), 
                     pm.Uniform(f'rotation_{self.env.piece_targets[obj_ind]}', lower=-np.pi, upper=np.pi, shape=(3,))
                 ]
 
             print(f"{params=}")
-
-            # -- make transformed_pc - things
-
-            # dict_transformed = {}
-            # for obj_ind in range(len(self.env.piece_targets)):
-            #     dict_transformed[self.env.piece_targets[obj_ind]] = pm.Deterministic(f'transformed_{self.env.piece_targets[obj_ind]}', 
-            #         self.env.getTransformFunction(self.env.piece_targets[i])
-            #     )
-            
             loss_value = pm.Deterministic('loss_value', cumulative_loss(params, self.env))
             # Likelihood: minimize cumulative loss
-            loss = pm.Potential('loss', -100 * loss_value)
+            if self.env.config.standardize_loss:
+                loss = pm.Potential('loss', -100 * loss_value / loss_value.std())
+            else:
+                loss = pm.Potential('loss', -100 * loss_value)
             
             # Sample using MCMC
-            
-            trace = pm.sample(draws=draws, tune=tune, chains=1, 
-                          step=pm.Metropolis(),  # Use Metropolis for more stability
+
+            if self.env.config.optimizer == 'Metropolis':
+                optim = pm.Metropolis()
+            elif self.env.config.optimizer == 'NUTS':
+                optim = pm.NUTS()
+            else:
+                assert not isinstance(self.env.config.optimizer, str), "Only Metropolis or NUTS supported for bayesian inference w/ pymc"
+                optim = self.env.config.optimizer
+            trace = pm.sample(draws=draws, tune=tune, chains=self.env.config.chains, 
+                          step=optim,  # Use Metropolis for more stability
                           return_inferencedata=True)
 
             # Extract the posterior means
@@ -205,7 +206,7 @@ class BayesianDigitalTwinOptimizer:
             # print(self.env.pcds)
             # print(self.env.config.__dict__)
             # print(self.env.config.initial_guesses)
-            top_params, top_losses = self.fit_pointclouds(losses, batch_reduction=batch_reduction)
+            top_params, top_losses = self.fit_pointclouds(losses, batch_reduction=batch_reduction, draws=self.env.config.draws, tune=self.env.config.tune)
             print(f"{top_params=}")
 
             iterator.apply()(self.env, top_params[0][0])  # iterate to next environment
