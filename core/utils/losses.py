@@ -37,7 +37,6 @@ def laplacian_loss(pcd1, pcd2, k=8):
 
 
 import torch
-from pytorch3d.ops import knn_points
 
 
 def laplacian_loss_noneq(pcd1, pcd2, k=8, return_vectors=False):

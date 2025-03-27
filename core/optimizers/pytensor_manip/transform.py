@@ -1,5 +1,5 @@
 import torch
-import cupy as np
+import numpy as np
 import pymc as pm
 import arviz as az
 import matplotlib.pyplot as plt

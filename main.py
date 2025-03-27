@@ -23,6 +23,9 @@ from core.optimizers.priors import (
     ClosenessPrior,
     ReverseInclusionPrior,
 )
+from rich import print
+
+from rich.markdown import Markdown
 
 
 def center_piece(piece):
@@ -156,13 +159,13 @@ PROGRAM = [
 ]
 
 
-
 # from core.utils.obj_utils import scale_obj_file
 
 # scale_obj_file("./small_model/target_scene/OBJ/test_3d_model.obj",
 # 0.1, "TEST_SCALED_SCENE.obj")
 
 # exit(0)
+import sys
 
 if __name__ == "__main__":
 
@@ -176,13 +179,18 @@ if __name__ == "__main__":
     piece_sources = get_sources(["CF125", "CP33", "MB4", "PH1.5E"])
     target_scene_path = get_scene("SCALED_SCENE")
     env = Environment.from_obj_paths(piece_sources)
+    print(Markdown("# GPU Setup"))
     print(f"{torch.cuda.is_available()=}")
-    env.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    print(f"{torch.mps.is_available()=}")
+
+    if len(sys.argv) > 0 and sys.argv[0] == "mps":
+        env.device = torch.device("mps" if torch.mps.is_available() else "cpu")
+    else:
+        env.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+    print(Markdown(f"## Using {env.device}!\n"))
 
     env.set_target(target_scene_path)
-    print(env.names)
-    print(env.pcds)
-    print(env.target)
 
     pco = PointCloudOptimizerDigiTwin(env=env)
     params, loss = pco.fit_pieces(PROGRAM)

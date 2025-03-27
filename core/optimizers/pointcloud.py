@@ -41,7 +41,7 @@ class PointCloudOptimizerDigiTwin:
         self.env = env
 
     def fit_pointclouds(self, priors: list[PriorInformation], disp_=True, batch_reduction="max"):
-        print("-------------------\n")
+        print(Markdown("# Starting Optimizing!"))
         # Load mesh and point cloud
         # Adjust based on your file format
 
@@ -53,7 +53,10 @@ class PointCloudOptimizerDigiTwin:
             # Default initial guesses if none provided
             initial_guesses = torch.cat(
                 [
-                    (torch.rand(3, self.env.config.initial_guesses_nr * self.mesh_nr_) * 0.5 - 0.25),
+                    (
+                        torch.rand(3, self.env.config.initial_guesses_nr * self.mesh_nr_) * 0.5
+                        - 0.25
+                    ),
                     torch.rand(3, self.env.config.initial_guesses_nr * self.mesh_nr_) * 1.0 - 0.5,
                 ]
             ).T.to(
@@ -77,9 +80,11 @@ class PointCloudOptimizerDigiTwin:
         self.pc_ = point_cloud_tensor
         # Create an optimizer for all initial guesses
         if self.env.config.optimize_zoom:
-            optimizer = optim.Adam([initial_guesses, initial_size_guess], lr=self.env.config.lr) #, weight_decay=0.01)
+            optimizer = optim.Adam(
+                [initial_guesses, initial_size_guess], lr=self.env.config.lr
+            )  # , weight_decay=0.01)
         else:
-            optimizer = optim.Adam([initial_guesses], lr=self.env.config.lr)#, weight_decay=0.01)
+            optimizer = optim.Adam([initial_guesses], lr=self.env.config.lr)  # , weight_decay=0.01)
 
         # Store losses for each guess
         losses = []
@@ -126,7 +131,9 @@ class PointCloudOptimizerDigiTwin:
             def get_lossstack_by_id(_gid):
                 unbatchable_priors = [prior for prior in priors if not prior.batched]
                 print(f"{list(unbatchable_priors)=}")
-                assert len(unbatchable_priors) == 0, "Please batch your losses (make loss.batch = True in __init__ or use premade batched losses)"
+                assert (
+                    len(unbatchable_priors) == 0
+                ), "Please batch your losses (make loss.batch = True in __init__ or use premade batched losses)"
                 st = torch.stack([loss_.apply(_gid)(self.env) for loss_ in unbatchable_priors])
                 if self.env.config.random_loss_select is None:
                     return st
@@ -134,8 +141,9 @@ class PointCloudOptimizerDigiTwin:
                     indices = torch.randperm(st.size(0))[: self.env.config.random_loss_select]
                     return st[indices]
 
-            
-            my_batched_losses_for_all_ids = torch.sum(get_batchable_lossstack_for_allgids().to(self.env.device), 0)
+            my_batched_losses_for_all_ids = torch.sum(
+                get_batchable_lossstack_for_allgids().to(self.env.device), 0
+            )
             # print(f"{my_batched_losses_for_all_ids.shape=} {my_loss_tensor_by_guess_id.shape=}")
 
             my_loss_tensor_by_guess_id = my_batched_losses_for_all_ids / len(priors)

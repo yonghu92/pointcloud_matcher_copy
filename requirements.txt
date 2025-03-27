@@ -8,3 +8,4 @@ torch
 trimesh
 rich
 opencv-python
+pymc

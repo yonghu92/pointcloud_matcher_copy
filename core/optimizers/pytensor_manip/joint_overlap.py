@@ -1,9 +1,10 @@
 import pytensor.tensor as pt
-import cupy as np
+import numpy as np
 import pymc as pm
 
 from typing import Optional, Tuple, Union
 from core.optimizers.pytensor_manip.chamfer_distance import pytensor_chamfer_loss
+
 
 def pytensor_joint_overlap_loss(pcd_array: list, chamfer_reduction="mean", decay_factor=0.5):
     N = len(pcd_array)

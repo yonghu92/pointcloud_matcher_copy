@@ -10,7 +10,11 @@ from core.optimizers.manip import chamfer_distance, joint_overlap_loss, closenes
 from core.utils.losses import laplacian_loss_noneq
 from core.optimizers.manip import transform_pc
 
-from core.optimizers.pytensor_manip import pytensor_chamfer_loss, pytensor_transform_pc, pytensor_joint_overlap_loss
+from core.optimizers.pytensor_manip import (
+    pytensor_chamfer_loss,
+    pytensor_transform_pc,
+    pytensor_joint_overlap_loss,
+)
 
 import copy
 from core.utils.mask_pointcloud_utils import remove_table_from_scene, remove_below_table_from_scene
@@ -18,7 +22,8 @@ from typing import Dict, Any
 import trimesh
 
 import pytensor.tensor as pt
-import cupy as np
+import numpy as np
+
 
 def get_name_from_file(file_path):
     return ".".join(file_path.split("/")[-1].split(".")[:-1])[:-4]
@@ -54,9 +59,9 @@ class PCDConfig:
         optimize_zoom=False,
         draws=30,
         tune=30,
-        optimizer='Adam',
+        optimizer="Adam",
         standardize_loss=False,
-        chains=1
+        chains=1,
     ):
         self.density = density
         self.scaling_factor = scaling_factor
@@ -220,12 +225,12 @@ class Environment:
         transform_fixtures: Dict[str, PriorInformation] = None,
         config: PCDConfig = None,
         device="cpu",
-        backend="torch"
+        backend="torch",
     ):
         self.mesh_paths = {}
         self.mesh_vertex_centroids = {}
         self.backend = backend
-        
+
         self.pcds = pcds
         self.copy_of_pcds = copy.deepcopy(pcds)
         self.names = list(pcds.keys()) if pcds is not None else None
@@ -318,7 +323,6 @@ class Environment:
         pcd_config: PCDConfig = None,
         device="cpu",
     ):
-        print(obj_mesh_paths)
         env = Environment(config=pcd_config)
         env.device = device
         if names is None:
@@ -330,7 +334,6 @@ class Environment:
         return env
 
     def refresh(self, refresh_target=False):
-        print(f"{self.config.density=}")
         self.pcds = {
             get_name_from_file(m): obj_to_torch_tensor_pointcloud(
                 mesh_path=m,
@@ -340,6 +343,7 @@ class Environment:
             )
             for m in self.paths
         }
+
         def center_pcd(pc, centroid=None):
             if centroid is None:
                 centroid = pc.mean(dim=0, keepdim=True)
@@ -348,21 +352,25 @@ class Environment:
         def get_centroid(pc):
             centroid = pc.mean(dim=0, keepdim=True)
             return centroid
-        
-        
-        self.mesh_paths = {get_name_from_file(m): m for m in self.paths}
-        meshes_uncentered = {name_ : trimesh.load_mesh(mesh_path) for name_, mesh_path in self.mesh_paths.items()}
-        meshes_centroids = {name_: self.config.scaling_factor * get_centroid(torch.Tensor(m.vertices)) for name_, m in meshes_uncentered.items()}
 
-        self.pcds = {k : center_pcd(p, meshes_centroids[k]) for k, p in self.pcds.items()}
+        self.mesh_paths = {get_name_from_file(m): m for m in self.paths}
+        meshes_uncentered = {
+            name_: trimesh.load_mesh(mesh_path) for name_, mesh_path in self.mesh_paths.items()
+        }
+        meshes_centroids = {
+            name_: self.config.scaling_factor * get_centroid(torch.Tensor(m.vertices))
+            for name_, m in meshes_uncentered.items()
+        }
+
+        self.pcds = {k: center_pcd(p, meshes_centroids[k]) for k, p in self.pcds.items()}
 
         if refresh_target and isinstance(self.obj_target_scene_path, str):
             self.set_target(self.obj_target_scene_path)
-        
+
         if self.backend == "pytensor":
-            self.pcds = {k : v.detach().cpu().numpy() for k, v in self.pcds.items()}
-        for k, v in self.pcds.items():
-            print(f"{k}: {v.shape}")
+            self.pcds = {k: v.detach().cpu().numpy() for k, v in self.pcds.items()}
+        # for k, v in self.pcds.items():
+        #     print(f"{k}: {v.shape}")
 
     def set_target(self, obj_target_scene_path: str):
         density = self.config.density
@@ -411,7 +419,6 @@ class Environment:
                 return x.detach()
             except:
                 return x
-        
 
         def try_to(x, dev):
             try:
@@ -481,11 +488,16 @@ class IdenticalPrior(PriorInformation):
             initial_guesses_nr = env.config.initial_guesses_nr
             return chamfer_distance(
                 torch.stack([env.target] * initial_guesses_nr),
-                torch.stack([torch.cat(env.pcd_of(self.pieces_name, _i)) for _i in range(initial_guesses_nr)]),
+                torch.stack(
+                    [
+                        torch.cat(env.pcd_of(self.pieces_name, _i))
+                        for _i in range(initial_guesses_nr)
+                    ]
+                ),
                 point_reduction=self.point_reduction,
                 k=self.chamfer_average_among,
                 # single_directional=True,
-                batch_reduction=None
+                batch_reduction=None,
             )
 
         return env_loss
@@ -511,32 +523,35 @@ class ReverseInclusionPrior(PriorInformation):
         def env_loss(env: Environment):
             if env.backend == "pytensor":
                 return self.pytensor_apply()(env)
-            
+
             initial_guesses_nr = env.config.initial_guesses_nr
             return chamfer_distance(
                 torch.stack([env.target] * initial_guesses_nr),
-                torch.stack([torch.cat(env.pcd_of(self.pieces_name, _i)) for _i in range(initial_guesses_nr)]),
+                torch.stack(
+                    [
+                        torch.cat(env.pcd_of(self.pieces_name, _i))
+                        for _i in range(initial_guesses_nr)
+                    ]
+                ),
                 point_reduction=self.point_reduction,
                 k=self.chamfer_average_among,
                 single_directional=True,
-
-                batch_reduction=None
+                batch_reduction=None,
             )
 
         return env_loss
-    
 
-    
     def pytensor_apply(self):
         def env_loss(env: Environment):
             assert env.backend == "pytensor", "Please use a pytensor env!"
             # assert len(self.pieces_name) == 1, "Please only use one piece for now!"
-            
+
             return pytensor_chamfer_loss(
                 env.target,
                 pt.concatenate([piece for piece in env.pcd_of(self.pieces_name, 0)], axis=0),
-                single_directional=True
+                single_directional=True,
             )
+
         return env_loss
 
 
@@ -562,12 +577,10 @@ class ClosenessPrior(PriorInformation):
     def apply(self, ind=None):
         def env_loss(env: Environment):
             initial_guesses_nr = env.config.initial_guesses_nr
-            return (
-                closeness_loss(
-                    torch.stack([env.pcd_of(self.target_name, _i) for _i in range(initial_guesses_nr)]),
-                    torch.stack([env.pcd_of(self.piece_name, _i) for _i in range(initial_guesses_nr)]),
-                    axis=self.axis,
-                )
+            return closeness_loss(
+                torch.stack([env.pcd_of(self.target_name, _i) for _i in range(initial_guesses_nr)]),
+                torch.stack([env.pcd_of(self.piece_name, _i) for _i in range(initial_guesses_nr)]),
+                axis=self.axis,
             )
 
         return env_loss
@@ -597,37 +610,39 @@ class InclusionPrior(PriorInformation):
             if env.backend == "pytensor":
                 return self.pytensor_apply()(env)
             initial_guesses_nr = env.config.initial_guesses_nr
-            _x = (
-                torch.stack(
-                    [
-                        chamfer_distance(
-                            torch.stack([env.pcd_of(piece_name, _i).to(env.device) for _i in range(initial_guesses_nr)]),
-                            torch.stack([env.target.to(env.device)] * initial_guesses_nr),
-                            single_directional=True,
-                            point_reduction=self.point_reduction,
-                            k=self.chamfer_average_among,
-                            batch_reduction=None
-                        )
-                        for piece_name in self.pieces_name
-                    ]
-                )
-                .to(env.device)
-            )
+            _x = torch.stack(
+                [
+                    chamfer_distance(
+                        torch.stack(
+                            [
+                                env.pcd_of(piece_name, _i).to(env.device)
+                                for _i in range(initial_guesses_nr)
+                            ]
+                        ),
+                        torch.stack([env.target.to(env.device)] * initial_guesses_nr),
+                        single_directional=True,
+                        point_reduction=self.point_reduction,
+                        k=self.chamfer_average_among,
+                        batch_reduction=None,
+                    )
+                    for piece_name in self.pieces_name
+                ]
+            ).to(env.device)
             return torch.mean(_x, 0)
 
         return env_loss
-    
+
     def pytensor_apply(self):
         def env_loss(env: Environment):
             assert env.backend == "pytensor", "Please use a pytensor env!"
             # assert len(self.pieces_name) == 1, "Please only use one piece for now!"
-            return (
-                pt.stack([pytensor_chamfer_loss(
-                    env.target,
-                    piece,
-                    single_directional=True
-                ) for piece in env.pcd_of(self.pieces_name, 0)]).mean()
-            )
+            return pt.stack(
+                [
+                    pytensor_chamfer_loss(env.target, piece, single_directional=True)
+                    for piece in env.pcd_of(self.pieces_name, 0)
+                ]
+            ).mean()
+
         return env_loss
 
 
@@ -693,19 +708,20 @@ class OverlapDiscouragePrior(PriorInformation):
             if env.backend == "pytensor":
                 return self.pytensor_apply()(env)
             initial_guesses_nr = env.config.initial_guesses_nr
-            return torch.mean(joint_overlap_loss(
-                [
-                    torch.stack([
-                        env.pcd_of(pcname, _i) 
-                        for _i in range(initial_guesses_nr)
-                    ]) for pcname in self.pieces_name
-                ],
-                chamfer_reduction=self.chamfer_reduction,
-                decay_factor=self.loss_decay_factor,
-            ), 0)
+            return torch.mean(
+                joint_overlap_loss(
+                    [
+                        torch.stack([env.pcd_of(pcname, _i) for _i in range(initial_guesses_nr)])
+                        for pcname in self.pieces_name
+                    ],
+                    chamfer_reduction=self.chamfer_reduction,
+                    decay_factor=self.loss_decay_factor,
+                ),
+                0,
+            )
 
         return env_loss
-    
+
     def pytensor_apply(self):
         def env_loss(env: Environment):
             assert env.backend == "pytensor", "Please use a pytensor env!"
@@ -715,6 +731,7 @@ class OverlapDiscouragePrior(PriorInformation):
                 chamfer_reduction=self.chamfer_reduction,
                 decay_factor=self.loss_decay_factor,
             ).mean()
+
         return env_loss
 
 
@@ -763,18 +780,12 @@ class FixTransformPrior(PriorInformation):
 
         return env_transform
 
-
-
     def pytensor_apply(self):
         def env_transform(env: Environment, params, sz=None):
             assert env.backend == "pytensor", "Please use a pytensor env!"
             tx, ty, tz, rx, ry, rz = params
-            return (
-                pytensor_transform_pc(
-                    env.pcd_of(self.pc),
-                    tx, ty, tz, rx, ry, rz
-                )
-            )
+            return pytensor_transform_pc(env.pcd_of(self.pc), tx, ty, tz, rx, ry, rz)
+
         return env_transform
 
     def _external_transform(self, pc, params, sz):
@@ -799,7 +810,9 @@ class FitAndRemovePrior(PriorInformation):
     def apply(self):
         def env_transform(env: Environment, params):
             env.remove_from_target(self.pcs, params)
-            visualize_pkl_tensor(env.target.cpu() / env.config.scaling_factor, filename="1-target-no_table.png")
+            visualize_pkl_tensor(
+                env.target.cpu() / env.config.scaling_factor, filename="1-target-no_table.png"
+            )
 
         return env_transform
 
@@ -843,9 +856,10 @@ class SetConfig(PriorInformation):
             env.config.optimize_zoom = self.args.get("optimize_zoom", False)
             env.config.draws = self.args.get("draws", 30)
             env.config.tune = self.args.get("tune", 30)
-            env.config.optimizer = self.args.get("optimizer", 'Adam')
+            env.config.optimizer = self.args.get("optimizer", "Adam")
             env.config.standardize_loss = self.args.get("standardize_loss", False)
             env.config.chains = self.args.get("chains", 1)
+
         return env_transform
 
 
@@ -875,7 +889,7 @@ class Store(PriorInformation):
     def apply(self):
         def env_transform(env: Environment):
             for name in self.names:
-                print(f"Storing {name}")
+                print(f"Storing: {name}")
                 env.store(name)
 
         return env_transform
