@@ -1,5 +1,5 @@
 import torch
-from pytorch3d.ops import knn_points
+from core.optimizers.manip.knn_points import knn_points
 
 
 def laplacian_loss(pcd1, pcd2, k=8):
