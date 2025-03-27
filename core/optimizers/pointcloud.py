@@ -10,6 +10,7 @@ from core.utils.pkl_utils import (
 )
 from core.utils.mask_pointcloud_utils import remove_table_from_scene, remove_below_table_from_scene
 from core.utils.losses import laplacian_loss_noneq
+from core.optimizers.utils import tensor_from_srcs_positions
 from core.optimizers.manip import chamfer_distance, closeness_loss, joint_overlap_loss, transform_pc
 import torch.optim as optim
 
@@ -61,11 +62,10 @@ class PointCloudOptimizerDigiTwin:
             # Convert initial guesses to a tensor
             initial_guesses = torch.tensor(initial_guesses, requires_grad=True)
         else:
-            initial_guesses = sum(initial_guesses, start=[])
-            print(initial_guesses)
-            initial_guesses = torch.tensor(torch.stack(initial_guesses), requires_grad=True).to(
-                self.env.device
-            )
+            if isinstance(initial_guesses, dict):
+                srcs = env.piece_targets
+                initial_guesses = tensor_from_srcs_positions(srcs, initial_guesses)
+            assert isinstance(initial_guesses, torch.Tensor), "Please use tensor initial guesses"
         initial_size_guess = torch.tensor([1.0], requires_grad=True).to(self.env.device)
         initial_guesses_nr = int(initial_guesses.shape[0] / self.env.targeted_pieces_size)
         self.env.config.initial_guesses_nr = initial_guesses_nr

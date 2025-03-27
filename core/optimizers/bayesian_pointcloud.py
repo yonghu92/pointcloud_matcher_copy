@@ -13,6 +13,7 @@ from core.optimizers.priors import (
 )
 import pytensor.tensor as pt
 import arviz as az
+from core.optimizers.utils import tensor_from_srcs_positions
 
 def to_torch(tensor_var):
     """Convert PyMC TensorVariable to PyTorch tensor if needed."""
@@ -46,11 +47,10 @@ class BayesianDigitalTwinOptimizer:
             # Convert initial guesses to a tensor
             initial_guesses = torch.tensor(initial_guesses, requires_grad=True)
         else:
-            initial_guesses = sum(initial_guesses, start=[])
-            print(initial_guesses)
-            initial_guesses = torch.tensor(torch.stack(initial_guesses), requires_grad=True).to(
-                self.env.device
-            )
+            if isinstance(initial_guesses, dict):
+                srcs = env.piece_targets
+                initial_guesses = tensor_from_srcs_positions(srcs, initial_guesses)
+            assert isinstance(initial_guesses, torch.Tensor), "Please use tensor initial guesses"
         initial_guesses = initial_guesses.detach().cpu().numpy()
         initial_size_guess = torch.tensor([1.0], requires_grad=True).to(self.env.device).detach().cpu().numpy()
         initial_guesses_nr = int(initial_guesses.shape[0] / self.env.targeted_pieces_size)

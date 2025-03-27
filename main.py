@@ -108,7 +108,7 @@ PROGRAM = [
     #### -------------------
     Begin("PIECE_FIT_BLOCK"),
     SetConfig(
-        initial_guesses_nr=5,
+        initial_guesses_nr=25,
         epochs=500,
         density=1500,
         # break_on_threashold=0.001,
