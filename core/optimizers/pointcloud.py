@@ -66,7 +66,7 @@ class PointCloudOptimizerDigiTwin:
             initial_guesses = torch.tensor(initial_guesses, requires_grad=True)
         else:
             if isinstance(initial_guesses, dict):
-                srcs = env.piece_targets
+                srcs = self.env.piece_targets
                 initial_guesses = tensor_from_srcs_positions(srcs, initial_guesses)
             assert isinstance(initial_guesses, torch.Tensor), "Please use tensor initial guesses"
         initial_size_guess = torch.tensor([1.0], requires_grad=True).to(self.env.device)

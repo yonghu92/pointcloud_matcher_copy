@@ -1,5 +1,6 @@
 # from core.utils.step_utils import convert_step_to_obj
 import os
+import sys
 os.environ["PYTENSOR_FLAGS"] = "mode='JAX',floatX=float32"
 # run python3.11 -m pip install jax[gpu]
 from core.utils.obj_utils import center_obj_file, scale_obj_file
@@ -7,6 +8,10 @@ from core.utils.pkl_utils import obj_to_torch_tensor_pointcloud, visualize_pkl_t
 import torch
 from core.optimizers.bayesian_pointcloud import (
     BayesianDigitalTwinOptimizer,
+)
+
+from core.optimizers.pointcloud import (
+    PointCloudOptimizerDigiTwin,
 )
 from core.optimizers.priors import (
     PCDConfig,
@@ -94,18 +99,14 @@ def load_params_from_file(file_path):
 
     return params_list
 
-
-PROGRAM = [
+PCO_PROGRAM = [
     Begin("TABLE_FIT_BLOCK"),
     SetConfig(
-        initial_guesses_nr=1,
-        density=200,
+        initial_guesses_nr=2,
+        epochs=500,
+        density=1500,
         # break_on_threashold=0.000001,
-        tunes=1000,
-        draws=1000,
         refresh_target=True,
-        optimizer='NUTS',
-        # standardize_loss=True
     ),
     FixTransformPrior("MB4"),
     InclusionPrior(["MB4"], chamfer_average_among=1),
@@ -114,15 +115,16 @@ PROGRAM = [
     #### -------------------
     Begin("PIECE_FIT_BLOCK"),
     SetConfig(
-        initial_guesses_nr=1,
-        draws=1000,
-        tune=1000,
-
-        density=200,
+        initial_guesses_nr=25,
+        epochs=500,
+        density=1500,
+        # break_on_threashold=0.001,
+        update_every=50,
+        drop_max_loss_on_update=True,
+        lr=1e-1,
         refresh_target=False,  # do not refresh target
-        optimizer='NUTS',
-        chains=1 # jax doesnot work w/ multiple chains
-        # standardize_loss=True
+        # random_loss_select=3,
+        # optimize_zoom=True,
     ),
     FixTransformPrior("CF125", "Z", False),
     FixTransformPrior("CP33", "Z", False),
@@ -133,32 +135,56 @@ PROGRAM = [
         ["CF125", "CP33", "PH1.5E"], point_reduction="mean", chamfer_average_among=4
     )
     * 6.0,
-    # # ClosenessPrior("CF125", stored("MB4"), "Y") * 0.1,
-    # ClosenessPrior("PH1.5E", stored("MB4"), "Y") * 0.10,
-    # ClosenessPrior("CP33", "PH1.5E", "Y") * 0.10,
-    # OverlapDiscouragePrior(["CP33", "PH1.5E"], "mean", 0.2) * 1.0,
+    # ClosenessPrior("CF125", stored("MB4"), "Y") * 0.1,
+    ClosenessPrior("PH1.5E", stored("MB4"), "Y") * 0.10,
+    ClosenessPrior("CP33", "PH1.5E", "Y") * 0.10,
+    OverlapDiscouragePrior(["CP33", "PH1.5E"], "mean", 0.2) * 1.0,
     # # OverlapDiscouragePrior(["PH1.5E", "CF125"], "mean", 0.2) * 2.0,
     FitAndDontRemovePrior(["CF125", "CP33", "PH1.5E"]),
-    # ---------
-    # Begin("ROTATION_FIT_BLOCK"),
-    # SetConfig(
-    #     initial_guesses_nr=None,
-    #     initial_guesses="piped",
-    #     epochs=500,
-    #     density=1500,
-    #     # break_on_threashold=0.001,
-    #     # update_every=25,
-    #     # drop_max_loss_on_update=True,
-    #     lr=5 * 1e-1,
-    #     refresh_target=False,
-    # ),
-    # FixTransformPrior("CF125", "Z", True),
-    # FixTransformPrior("CP33", "Z", True),
-    # FixTransformPrior("PH1.5E", "Z", True),
-    # InclusionPrior(["CF125", "CP33", "PH1.5E"], point_reduction="mean", chamfer_average_among=4)
-    # * 4.0,
-    # FitAndDontRemovePrior(["CF125", "CP33", "PH1.5E"]),
 ]
+
+def get_program(initial_guesses):
+    PROGRAM = [
+        Begin("TABLE_FIT_BLOCK"),
+        SetConfig(
+            initial_guesses_nr=1,
+            initial_guesses = initial_guesses,
+            density=500,
+            # break_on_threashold=0.000001,
+            tunes=100,
+            draws=100,
+            refresh_target=True,
+            optimizer='NUTS',
+            # standardize_loss=True
+        ),
+        FixTransformPrior("MB4"),
+        InclusionPrior(["MB4"], chamfer_average_among=1),
+        FitAndRemovePrior("MB4"),
+        Store("MB4"),
+        #### -------------------
+        Begin("PIECE_FIT_BLOCK"),
+        SetConfig(
+            initial_guesses_nr=1,
+            draws=100,
+            tune=100,
+            density=500,
+            refresh_target=False,  # do not refresh target
+            optimizer='NUTS',
+            chains=1 # jax doesnot work w/ multiple chains
+            # standardize_loss=True
+        ),
+        FixTransformPrior("CF125", "Z", False),
+        FixTransformPrior("CP33", "Z", False),
+        FixTransformPrior("PH1.5E", "Z", False),
+        InclusionPrior(["CF125", "CP33", "PH1.5E"], point_reduction="mean", chamfer_average_among=4)
+        * 4.0,
+        ReverseInclusionPrior(
+            ["CF125", "CP33", "PH1.5E"], point_reduction="mean", chamfer_average_among=4
+        )
+        * 6.0,
+        FitAndDontRemovePrior(["CF125", "CP33", "PH1.5E"]),
+    ]
+    return PROGRAM
 import pytensor
 if __name__ == "__main__":
 
@@ -172,27 +198,39 @@ if __name__ == "__main__":
     piece_sources = get_sources(["CF125", "CP33", "MB4", "PH1.5E"])
     target_scene_path = get_scene("SCALED_SCENE")
 
+    env_mc = Environment.from_obj_paths(piece_sources)
     env = Environment.from_obj_paths(piece_sources)
-    env.backend = "pytensor"
+    env_mc.backend = "pytensor"
 
 
     # print(f"{torch.cuda.is_available()=}")
     # env.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
     env.set_target(target_scene_path)
-    print(env.names)
-    print(env.pcds)
-    print(env.target)
+    env_mc.set_target(target_scene_path)
 
-    pco = BayesianDigitalTwinOptimizer(env=env)
-    params, loss = pco.fit_pieces(PROGRAM)
+
+
+    if len(sys.argv) > 0 and sys.argv[0] == "mps":
+        env.device = torch.device("mps" if torch.mps.is_available() else "cpu")
+    else:
+        env.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+
+    pco = PointCloudOptimizerDigiTwin(env=env)
+    params, loss = pco.fit_pieces(PCO_PROGRAM)
+
+
+    pco_mc = BayesianDigitalTwinOptimizer(env=env_mc)
+    
+    params_fin, loss_fin = pco_mc.fit_pieces(get_program(params))
 
     from rich import print
     import pickle as pk
 
     print(f"Found at {params}")
     with open("logs/log.txt", "wb+") as f:
-        pk.dump(params, f)
+        pk.dump(params_fin, f)
     import matplotlib.pyplot as plt
 
     plt.show()

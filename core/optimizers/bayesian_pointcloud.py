@@ -48,8 +48,8 @@ class BayesianDigitalTwinOptimizer:
             initial_guesses = torch.tensor(initial_guesses, requires_grad=True)
         else:
             if isinstance(initial_guesses, dict):
-                srcs = env.piece_targets
-                initial_guesses = tensor_from_srcs_positions(srcs, initial_guesses)
+                srcs = self.env.piece_targets
+                initial_guesses = tensor_from_srcs_positions(srcs, initial_guesses, take=1)
             assert isinstance(initial_guesses, torch.Tensor), "Please use tensor initial guesses"
         initial_guesses = initial_guesses.detach().cpu().numpy()
         initial_size_guess = torch.tensor([1.0], requires_grad=True).to(self.env.device).detach().cpu().numpy()
@@ -124,10 +124,18 @@ class BayesianDigitalTwinOptimizer:
             # Define priors (uniform between reasonable bounds)
 
             for obj_ind in range(len(self.env.piece_targets)):
-                params += [
-                    pm.Uniform(f'position_{self.env.piece_targets[obj_ind]}', lower=-20.0, upper=20.0, shape=(3,)), 
-                    pm.Uniform(f'rotation_{self.env.piece_targets[obj_ind]}', lower=-np.pi, upper=np.pi, shape=(3,))
-                ]
+                if initial_guesses is None:
+                    params += [
+                        pm.Uniform(f'position_{self.env.piece_targets[obj_ind]}', lower=-20.0, upper=20.0, shape=(3,)), 
+                        pm.Uniform(f'rotation_{self.env.piece_targets[obj_ind]}', lower=-np.pi, upper=np.pi, shape=(3,))
+                    ]
+                else:
+                    position_initial, rotation_initial = initial_guesses[obj_ind][:3], initial_guesses[obj_ind][3:]
+                    print(f"{position_initial=} {rotation_initial=}")
+                    params += [
+                        pm.Uniform(f'position_{self.env.piece_targets[obj_ind]}', lower=position_initial-1.0, upper=position_initial+1, shape=(3,)), 
+                        pm.Uniform(f'rotation_{self.env.piece_targets[obj_ind]}', lower=-np.pi, upper=np.pi, shape=(3,))
+                    ]
 
             print(f"{params=}")
             loss_value = pm.Deterministic('loss_value', cumulative_loss(params, self.env))

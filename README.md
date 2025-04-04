@@ -2,12 +2,6 @@
 
 ## How to use
 
-(*) if not on MACOS, modify the script ./install.sh to have only 
-`pip install "git+https://github.com/facebookresearch/pytorch3d.git"`
-or checkout the official pytorch3d installation page.
-
-Use virtualenv (not venv):
-
 ```sh
 brew install pipx   # on MacOS
 pipx install virtualenv
@@ -18,10 +12,11 @@ pip install -r requirements.txt
 ```
 
 ```sh
-python3 main.py
+python3.11 main.py
 # or 
 make
-
+# or
+python3.11 bayesian_test.py
 
 
 
@@ -36,6 +31,8 @@ To package application, run
 ```
 
 and then copy paperYong.zip into https://colab.research.google.com/drive/1NCsgLwqATucfGTXeq-zE_tdnc7lwOdR0?usp=sharing
+
+or use the local GPU
 
 
 ... or use Makefile
