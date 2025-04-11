@@ -133,7 +133,7 @@ class BayesianDigitalTwinOptimizer:
                     position_initial, rotation_initial = initial_guesses[obj_ind][:3], initial_guesses[obj_ind][3:]
                     print(f"{position_initial=} {rotation_initial=}")
                     params += [
-                        pm.Uniform(f'position_{self.env.piece_targets[obj_ind]}', lower=position_initial-1.0, upper=position_initial+1, shape=(3,)), 
+                        pm.Uniform(f'position_{self.env.piece_targets[obj_ind]}', lower=position_initial-0.1, upper=position_initial+0.1, shape=(3,)), 
                         pm.Uniform(f'rotation_{self.env.piece_targets[obj_ind]}', lower=-np.pi, upper=np.pi, shape=(3,))
                     ]
 

@@ -6,7 +6,6 @@ build:
 
 install-dev:
 	pip install -r requirements.txt
-	./install.sh
 	echo
 	echo "Installed all deps!"
 

@@ -7,7 +7,7 @@ brew install pipx   # on MacOS
 pipx install virtualenv
 virtualenv venv
 source venv/bin/activate
-# ./install.sh -- no longer necesarry as removed   pytorch3d as a dependency
+
 pip install -r requirements.txt
 ```
 
@@ -15,11 +15,8 @@ pip install -r requirements.txt
 python3.11 main.py
 # or 
 make
-# or
-python3.11 bayesian_test.py
-
-
-
+# or run with bayesian
+python3.11 bayesian_test.py # (still w.i.p)
 
 # and then
 make visualize

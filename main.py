@@ -142,14 +142,6 @@ PROGRAM = [
 import sys
 
 if __name__ == "__main__":
-
-    # scale_obj_file(
-    #     get_scene("3DModel"), scale_factor=1000, output_obj_path=get_scene("SCALED_SCENE")
-    # )
-    # # exit(0)
-    # just_piece_sources = get_sources(["CF125", "CP33", "PH1.5E"])
-    # table_sources = get_sources(["MB4"])
-
     piece_sources = get_sources(["CF125", "CP33", "MB4", "PH1.5E"])
     target_scene_path = get_scene("SCALED_SCENE")
     env = Environment.from_obj_paths(piece_sources)
