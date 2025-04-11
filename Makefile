@@ -14,6 +14,9 @@ visualize:
 	echo
 	echo "Saved in combined_transformed_mesh.obj"
 
+render:
+	python3.11 renderer_test.py
+
 clean:
 	rm -rf paperYong.zip core logs reports small_model package.sh visualize.py .gitignore *.png *.md install.sh main.py visualize.py requirements.txt Makefile combined_transformed_mesh.obj
 

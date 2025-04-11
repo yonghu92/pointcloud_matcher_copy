@@ -286,8 +286,8 @@ class PointCloudOptimizerDigiTwin:
 
             _transformed_mesh /= self.env.config.scaling_factor
             self.pc_ /= self.env.config.scaling_factor
-            visualize_pkl_tensor(_transformed_mesh.cpu(), filename="lalalo.png")
-            visualize_pkl_tensor(self.pc_.cpu(), filename="target.png")
+            visualize_pkl_tensor(_transformed_mesh.cpu(), filename="renders/lalalo.png")
+            visualize_pkl_tensor(self.pc_.cpu(), filename="renders/target.png")
             self.env.set_top_params(top_params, top_losses=top_losses)
             return top_params, top_losses
 

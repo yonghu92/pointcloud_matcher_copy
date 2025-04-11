@@ -811,7 +811,7 @@ class FitAndRemovePrior(PriorInformation):
         def env_transform(env: Environment, params):
             env.remove_from_target(self.pcs, params)
             visualize_pkl_tensor(
-                env.target.cpu() / env.config.scaling_factor, filename="1-target-no_table.png"
+                env.target.cpu() / env.config.scaling_factor, filename="renders/1-target-no_table.png"
             )
 
         return env_transform
