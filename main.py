@@ -122,7 +122,7 @@ PROGRAM = [
         # random_loss_select=3,
         # optimize_zoom=True,
     ),
-    FixTransformPrior("CF125", "Z", False),
+    FixTransformPrior("CF125", "Z", False), # MODIFY Fixed rotation THE NAME
     FixTransformPrior("CP33", "Z", False),
     FixTransformPrior("PH1.5E", "Z", False),
     InclusionPrior(["CF125", "CP33", "PH1.5E"], point_reduction="mean", chamfer_average_among=4)
@@ -134,7 +134,7 @@ PROGRAM = [
     # ClosenessPrior("CF125", stored("MB4"), "Y") * 0.1,
     ClosenessPrior("PH1.5E", stored("MB4"), "Y") * 0.10,
     ClosenessPrior("CP33", "PH1.5E", "Y") * 0.10,
-    OverlapDiscouragePrior(["CP33", "PH1.5E"], "mean", 0.2) * 1.0,
+    OverlapDiscouragePrior(["CP33", "PH1.5E", "CF125", stored("MB4")], "mean", 0.2) * 2.0, # make more general!! add all parts (all the geometry)
     # # OverlapDiscouragePrior(["PH1.5E", "CF125"], "mean", 0.2) * 2.0,
     FitAndDontRemovePrior(["CF125", "CP33", "PH1.5E"]),
 ]

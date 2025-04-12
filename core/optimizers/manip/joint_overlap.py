@@ -129,10 +129,11 @@ def joint_overlap_loss(pcd_array: list[torch.Tensor], chamfer_reduction="mean", 
         current_pcd = pcd_array[i]  # Shape (P, D)
         other_pcds = [pcd_array[j] for j in range(N) if j != i]  # Avoids concatenation overhead
         # print(f"{current_pcd.shape=}")
+        # print(f"{[x.shape for x in other_pcds]}")
         # Compute Chamfer distance iteratively
         chamfer_dist_sum = chamfer_distance(
             current_pcd,
-            torch.cat(other_pcds),
+            torch.cat(other_pcds, dim=1),
             single_directional=True,
             point_reduction=chamfer_reduction,
             batch_reduction=None
