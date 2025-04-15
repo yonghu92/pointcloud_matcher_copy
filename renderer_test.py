@@ -63,7 +63,7 @@ mesh_infos_nofix = [(get_source(x), x, params[x][0].cpu()) for x in srcs]
 mesh_infos = [(path, vals, name != 'MB4') for path, name, vals in mesh_infos_nofix ]
 print(f"{mesh_infos=}")
 
-from core.renderers.differentiable.silhouette_transparent import pseudo_3d_renderer
+from core.renderers.differentiable.silhouette import pseudo_3d_renderer
 from core.renderers.renderer import render_scene_to_image, O3DCamera
 
 focal_length = torch.tensor(2.0, requires_grad=True)
@@ -73,8 +73,16 @@ BASE_FOLDER = './renders/'
 render_scene_to_image(mesh_infos, O3DCamera(position=[0,20.0,0], up=[0, 0, 1], target=[0,0,0]), output_image_path=BASE_FOLDER+'non_dif_render.png')
 
 # differentiable renderer
-camera_position = torch.tensor([0.0, 20.0, 0.0], requires_grad=True)
-image = pseudo_3d_renderer(
+import math
+elevation = 45.0 * math.pi / 180.0  # 45 degrees in radians
+distance = 20.0  # same as before
+
+camera_position = torch.tensor([
+    0.0,
+    distance * math.sin(elevation),  # Y
+    distance * math.cos(elevation)   # Z
+], requires_grad=True)
+image, *uvz = pseudo_3d_renderer(
     mesh_infos=mesh_infos,
     focal_length=focal_length,
     image_size=(500, 500),
@@ -83,18 +91,17 @@ image = pseudo_3d_renderer(
     scaling_factor=0.1,
     camera_position=camera_position,
     camera_target=torch.tensor([0.0, 0.0, 0.0]), 
-    camera_up=torch.tensor([0.0, 0.0, 1.0])
+    camera_up=torch.tensor([0.0,1.0, 0.0])
 )
 print("\n---------------------")
 print(f"{camera_position.grad=}")
-image.mean().backward()
+image.sum().backward()
 print("\n=====================")
 print(f"{camera_position.grad=}")  # Should be non-None and non-zero if gradient flows
 # Visualize the result
 import matplotlib.pyplot as plt
 
-plt.imshow(image.detach().numpy(), cmap='gray')
-plt.title("Pseudo-3D Projection")
+plt.imshow(image.detach().numpy())
 plt.axis("off")
 
 plt.savefig(BASE_FOLDER+"silhouette_render.png", bbox_inches='tight', pad_inches=0)
