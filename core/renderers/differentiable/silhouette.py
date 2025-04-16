@@ -8,6 +8,94 @@ from core.optimizers.priors import get_name_from_file
 fixtures = [prior for prior in PROGRAM if prior.group == "Fixtures"]
 fixtures_dict = {fixture.pc: fixture for fixture in fixtures}
 fixtures = fixtures_dict
+
+from dataclasses import dataclass
+from numpy.typing import NDArray
+import trimesh
+import os
+import matplotlib.pyplot as plt
+import numpy as np
+import pickle
+from trimesh.parent import Geometry
+from trimesh.visual import TextureVisuals, color
+from typing import Any, Generic, TypeVar
+from PIL import Image
+from typing import Tuple
+
+ResultOkType = TypeVar('ResultOkType')
+ResultErrType = TypeVar('ResultErrType')
+
+@dataclass
+class Ok(Generic[ResultOkType]):
+    content: ResultOkType
+
+@dataclass
+class Err(Generic[ResultErrType]):
+    content: ResultErrType
+
+Result = Ok[ResultOkType] | Err[ResultErrType]
+
+def sample_points_normals_colors_by_density(trimesh_mesh, density_per_unit_area: int=1000) -> Result[dict[str, NDArray[np.float64] | trimesh.caching.TrackedArray], str]:
+    mesh = trimesh_mesh.copy()
+    if isinstance(mesh.visual, TextureVisuals):
+        # converts visual to color visual
+        mesh.visual = mesh.visual.to_color()
+
+    if not isinstance(mesh.visual, color.ColorVisuals):
+        # if conversion was not succesfull return
+        return Err("mesh.visual not an instance of `color.ColorVisuals`. Object might not have material")
+
+    # Sample surface points
+    
+    area = mesh.area
+
+    # Compute number of points to sample
+    num_points = int(density_per_unit_area * area)
+    points, face_indices = trimesh.sample.sample_surface(mesh, num_points)
+
+    # Get vertex colors from face indices
+    if mesh.visual.kind == 'vertex' and mesh.visual.vertex_colors is not None:
+        face_vertices = mesh.faces[face_indices]
+        vertex_colors = mesh.visual.vertex_colors[face_vertices[:, 0]]
+        colors = vertex_colors[:, :3] / 255.0  # Normalize to [0,1]
+    else:
+        # Default to gray if no color
+        colors = np.full((num_points, 3), 0.5)
+
+    # Compute normals from surface
+    normals = mesh.face_normals[face_indices]
+
+
+    # Save to .pkl file as a dictionary
+    data: dict[str, NDArray[np.float64] | trimesh.caching.TrackedArray] = {
+        "points": points,
+        "colors": colors,
+        "normals": normals
+    }
+
+    return Ok(data)
+
+def sample_image_points(
+    image_path: str,
+    num_points: int = 10,
+    return_colors: bool = True
+) -> Tuple[np.ndarray[Any, Any], np.ndarray[Any, Any] | None]:
+    img = Image.open(image_path).convert("RGB")
+    img_np = np.array(img)
+    h, w, _ = img_np.shape
+
+    # Sample pixel indices
+    ys = np.random.randint(0, h, size=num_points)
+    xs = np.random.randint(0, w, size=num_points)
+    coords = np.stack([xs, ys], axis=1)  # (x, y)
+
+    if return_colors:
+        colors = img_np[ys, xs] / 255.0  # normalize RGB
+        return coords.astype(np.int32), colors.astype(np.float32)
+
+    return coords.astype(np.int32), None
+
+
 def sample_points_by_density(trimesh_mesh, density_per_unit_area: float):
     # Compute surface area of the mesh
     area = trimesh_mesh.area
@@ -117,7 +205,7 @@ def project_points(points_3d, camera_position, target, up,
     return u, v, depth
 
 
-def pseudo_3d_renderer(mesh_infos, focal_length, image_size=(500, 500), return_image=True, samples_per_mesh=1000, scaling_factor=1.0,
+def pseudo_3d_renderer(mesh_infos, focal_length, image_size=(500, 500), return_image=True, samples_per_mesh=10, scaling_factor=0.1,
                        camera_position=torch.tensor([0.0, 10.0, 0.0]), camera_target=torch.tensor([0.0, 0.0, 0.0]), camera_up=torch.tensor([0.0, 0.0, 1.0]), grayscale=False):
     def get_rotation_matrix(params, use_y_only):
         rx, ry, rz = params
@@ -156,7 +244,7 @@ def pseudo_3d_renderer(mesh_infos, focal_length, image_size=(500, 500), return_i
     transformed_meshes = []
     sampled_points_all = None
     colors_all = None
-
+    i = 0
     for mesh_path, params, use_y_only in mesh_infos:
         mesh = trimesh.load_mesh(mesh_path)
         mesh.vertices = mesh.vertices * scaling_factor
@@ -167,36 +255,74 @@ def pseudo_3d_renderer(mesh_infos, focal_length, image_size=(500, 500), return_i
 
 
         transformed_mesh = trimesh.Trimesh(vertices=mesh.vertices, faces=mesh.faces)
-        sampled_points = torch.tensor(sample_points_by_density(transformed_mesh, density_per_unit_area=samples_per_mesh), dtype=torch.float32)
+        sampled_pnc = sample_points_normals_colors_by_density(transformed_mesh, density_per_unit_area=samples_per_mesh).content
+
+        sampled_points = torch.tensor(sampled_pnc['points'], dtype=torch.float32)
         sampled_points = fixtures.get(get_name_from_file(mesh_path), None)._external_transform(
             sampled_points, params.squeeze(), 1.0
         )
-        random_color = 1.0 - torch.rand(1, 3) * 0.7
-        extended_color = random_color.expand(sampled_points.shape)
-        print(f"\n\n{sampled_points=}\n\n{params=}")
+        sampled_normals = torch.tensor(sampled_pnc['normals'], dtype=torch.float32)
+        sampled_normals = fixtures.get(get_name_from_file(mesh_path), None)._external_transform_normals(
+            sampled_normals, params.squeeze(), 1.0
+        )
+
+        sampled_pnc = torch.cat((sampled_points, torch.Tensor(sampled_pnc['colors']), sampled_normals), dim=1)
         transformed_meshes.append(transformed_mesh)
-        try:
-            sampled_points_all = torch.cat((sampled_points_all, sampled_points))
-            colors_all = torch.cat((colors_all, extended_color))
-        except:
-            sampled_points_all = sampled_points.to(sampled_points.device)
-            colors_all = extended_color.to(sampled_points.device)
+        if i > 0:
+            sampled_points_all = torch.cat((sampled_points_all, sampled_pnc))
+        else:
+            sampled_points_all = sampled_pnc.to(sampled_pnc.device)
+        i += 1
     combined_mesh = trimesh.util.concatenate(transformed_meshes)
+    
     # Project
-    u, v, z = project_points(sampled_points_all, camera_position, camera_target, camera_up, near=0.1, far = 200.0)
+    print(f"{sampled_points_all.shape=}")
+    
+    u, v, z = project_points(sampled_points_all[:, :3], camera_position, camera_target, camera_up, near=0.1, far = 200.0)
     u = torch.clamp(u, 0, image_size[0] - 1)
     v = torch.clamp(v, 0, image_size[1] - 1)
-    if grayscale:
-        apply_depth_to_image_grayscale(image, u, v, z, colors=None, radius=2)
-    else:
-        apply_depth_to_image(image, u, v, z, colors=colors_all, radius=2)
+    z = z * 0.1
+    image_data = apply_depth_to_image(image, u, v, z, colors=sampled_points_all[:, 3:6], normals=sampled_points_all[:, 6:], radius=2)
 
-    return image, u, v, z, colors_all, sampled_points_all if return_image else None
+    return image, image_data if return_image else None
 
 import torch
+import torch
+
+def compute_lambertian_color(normal, albedo, light_dirs=torch.tensor([[0, 0, 1], [0, 1, 1], [1, 0, 0]], dtype=torch.float32), light_colors=None):
+    """
+    normal:      (B, 3) tensor
+    albedo:      (B, 3) tensor
+    light_dirs:  (L, 3) tensor
+    light_colors:(L, 3) tensor or None
+    returns:     (B, 3) tensor of colors
+    """
+    B = normal.shape[0]
+    L = light_dirs.shape[0]
+
+    # Normalize directions
+    light_dirs = torch.nn.functional.normalize(light_dirs, dim=1)  # (L, 3)
+    normal = torch.nn.functional.normalize(normal, dim=1)          # (B, 3)
+
+    if light_colors is None:
+        light_colors = torch.ones((L, 3), device=normal.device)
+
+    # (B, L): dot(normal_b, light_l)
+    dot_prods = torch.matmul(normal, light_dirs.T).clamp(min=0)  # (B, L)
+
+    # Expand for broadcasting:
+    # dot_prods: (B, L, 1)
+    # light_colors: (1, L, 3)
+    # albedo: (B, 1, 3)
+    light_contribs = dot_prods.unsqueeze(-1) * light_colors.unsqueeze(0) * albedo.unsqueeze(1)  # (B, L, 3)
+
+    # Sum over all lights
+    final_color = light_contribs.sum(dim=1)  # (B, 3)
+
+    return final_color.clamp(0, 1)
 
 
-def apply_depth_to_image(image, u, v, z, colors, radius=2, tolerance=1.0):
+def apply_depth_to_image(image, u, v, z, colors, normals=None, radius=2, tolerance=1.0):
     h, w, c = image.shape
     device = u.device
 
@@ -205,6 +331,8 @@ def apply_depth_to_image(image, u, v, z, colors, radius=2, tolerance=1.0):
     u = torch.floor(u)
     v = torch.floor(v)
     u, v, z = u[mask], v[mask], z[mask]
+    if normals is not None:
+        normals = normals[mask]
     if colors is not None:
         colors = colors[mask]
     depth = 1.0 / z
@@ -231,6 +359,8 @@ def apply_depth_to_image(image, u, v, z, colors, radius=2, tolerance=1.0):
     depth = depth[keep_mask]
     if colors is not None:
         colors = colors[keep_mask]
+    if normals is not None:
+        normals = normals[keep_mask]
 
     # Create offsets for neighborhood
     offset_range = torch.arange(-radius, radius + 1, device=device)
@@ -253,15 +383,25 @@ def apply_depth_to_image(image, u, v, z, colors, radius=2, tolerance=1.0):
     linear_idx = (v_flat * w + u_flat).long() # here not good for gradient
     # In-place accumulation on flattened image
     image_flat = image.view(-1, 3)
+    depth_flat = depth_flat[valid_mask]
     # image_flat.index_add_(0, linear_idx, depth_flat)  # add the depth
     
     if colors is not None:
         # Ensure colors tensor is of shape [N, 3]
         if colors.dim() == 2 and colors.shape[1] == 3:
             # Expanding the color tensor only in the correct dimension (the first dimension)
+            if normals is not None:
+                normals = torch.nn.functional.normalize(normals, dim=1)
+                print(f"{normals.shape=} \n{colors.shape=} \n{u_flat.shape} \n{v_flat.shape}\n\n")  
+                # normals = torch.abs(normals)
+                colors = compute_lambertian_color(normals, colors)
+
             color_expand = colors.unsqueeze(1)  # Shape [N, 1, 3]
             color_expand = color_expand.expand(-1, u_expand.shape[1], -1)  # Shape [N, 25, 3]
             color_flat = color_expand.flatten(0, 1)  # Flatten to shape [N * 25, 3]
+
+            if colors is not None:
+                color_flat = color_flat[valid_mask]
         else:
             raise ValueError("Colors tensor must have shape [N, 3] where N is the number of points.")
         print(f"{linear_idx=}\n{u=} \n{v=} \n{z=}")
@@ -291,8 +431,8 @@ def apply_depth_to_image(image, u, v, z, colors, radius=2, tolerance=1.0):
         idx11 = (v1c * w + u1c)
 
         # Prepare color values with weights
-        val00 = color_flat * w00.unsqueeze(1) * depth_flat.unsqueeze(1) / 255.0
-        val01 = color_flat * w01.unsqueeze(1) * depth_flat.unsqueeze(1) / 255.0
+        val00 = color_flat * w00.unsqueeze(1) * depth_flat.unsqueeze(1)/ 255.0
+        val01 = color_flat * w01.unsqueeze(1) * depth_flat.unsqueeze(1)/ 255.0
         val10 = color_flat * w10.unsqueeze(1) * depth_flat.unsqueeze(1) / 255.0
         val11 = color_flat * w11.unsqueeze(1) * depth_flat.unsqueeze(1) / 255.0
 

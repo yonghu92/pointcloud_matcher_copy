@@ -8,7 +8,7 @@ from core.utils.pkl_utils import (
 import torch
 from core.optimizers.manip import chamfer_distance, joint_overlap_loss, closeness_loss
 from core.utils.losses import laplacian_loss_noneq
-from core.optimizers.manip import transform_pc
+from core.optimizers.manip import transform_pc, transform_normals
 
 from core.optimizers.pytensor_manip import (
     pytensor_chamfer_loss,
@@ -787,6 +787,14 @@ class FixTransformPrior(PriorInformation):
             return pytensor_transform_pc(env.pcd_of(self.pc), tx, ty, tz, rx, ry, rz)
 
         return env_transform
+    def _external_transform_normals(self, pc, params, sz):
+        return transform_normals(
+            pc,
+            params,
+            sz,
+            fix_rotation_only_on_z=(self.real_axis == "Y"),
+            regress_only_rotation=self.regress_only_rotation,
+        )
 
     def _external_transform(self, pc, params, sz):
         return transform_pc(

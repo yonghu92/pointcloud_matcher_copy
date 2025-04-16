@@ -103,6 +103,7 @@ PROGRAM = [
         density=1500,
         # break_on_threashold=0.000001,
         refresh_target=True,
+        scaling_factor=.1
     ),
     FixTransformPrior("MB4"),
     InclusionPrior(["MB4"], chamfer_average_among=1),
@@ -121,6 +122,7 @@ PROGRAM = [
         refresh_target=False,  # do not refresh target
         # random_loss_select=3,
         # optimize_zoom=True,
+        scaling_factor=.1
     ),
     FixTransformPrior("CF125", "Z", False), # MODIFY Fixed rotation THE NAME
     FixTransformPrior("CP33", "Z", False),

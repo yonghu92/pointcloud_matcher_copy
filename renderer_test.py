@@ -63,10 +63,13 @@ mesh_infos_nofix = [(get_source(x), x, params[x][0].cpu().requires_grad_(True)) 
 mesh_infos = [(path, vals.requires_grad_(True), name != 'MB4') for path, name, vals in mesh_infos_nofix ]
 print(f"{mesh_infos=}")
 
-from core.renderers.differentiable.silhouette import pseudo_3d_renderer
-
+from core.renderers.differentiable.silhouette import pseudo_3d_renderer, sample_points_normals_colors_by_density
 focal_length = torch.tensor(2.0, requires_grad=True)
 
+# sampled_pnc = sample_points_normals_colors_by_density(trimesh.load_mesh(get_source("MB4")), density_per_unit_area=1000).content
+# sampled_pnc = torch.cat((torch.Tensor(sampled_pnc['points']), torch.Tensor(sampled_pnc['colors']), torch.Tensor(sampled_pnc['normals'])), dim=1)
+# print(f"{sampled_pnc.shape=}")
+# exit(-1)
 BASE_FOLDER = './renders/'
 # differentiable renderer
 import math
@@ -78,22 +81,23 @@ camera_position = torch.tensor([
     distance * math.sin(elevation),  # Y
     distance * math.cos(elevation)   # Z
 ], requires_grad=True)
-image, *uvz = pseudo_3d_renderer(
+image, image_data = pseudo_3d_renderer(
     mesh_infos=mesh_infos,
     focal_length=focal_length,
     image_size=(500, 500),
     return_image=True,
     samples_per_mesh=1000,
-    scaling_factor=0.1,
+    scaling_factor=.1,
     camera_position=camera_position,
     camera_target=torch.tensor([0.0, 0.0, 0.0]), 
     camera_up=torch.tensor([0.0,1.0, 0.0])
 )
 print("\n---------------------")
 print(f"{camera_position.grad=}")
-image.sum().backward()
+print(f"{image_data=}")
+image.mean().backward()
 print("\n=====================")
-print(f"{camera_position.grad=}") 
+print(f"{camera_position.grad=}")
 print(f"\n+++++++++++++++\n{[(name, vals.grad) for name, vals, _ in mesh_infos]=}\n\n") # Should be non-None and non-zero if gradient flows
 # Visualize the result
 import matplotlib.pyplot as plt

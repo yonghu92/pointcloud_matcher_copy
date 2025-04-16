@@ -81,8 +81,8 @@ def obj_to_torch_tensor_pointcloud(mesh_path, num_points=1.0, device=None, scale
     """
     density = num_points / 10000.0
     # Load the mesh from the given file path
-    mesh = trimesh.load(mesh_path)
-
+    mesh = trimesh.load_mesh(mesh_path)
+    
     # Calculate the total surface area of the mesh
     surface_area = mesh.area
 
@@ -90,7 +90,7 @@ def obj_to_torch_tensor_pointcloud(mesh_path, num_points=1.0, device=None, scale
     num_points = int(surface_area * density)
 
     # Sample points from the surface of the mesh
-    points, _ = trimesh.sample.sample_surface(mesh, num_points)
+    points = mesh.sample(num_points)
 
     # Return points as a torch tensor
     return torch.tensor(scale * points, dtype=torch.float32, requires_grad=True).to(device)

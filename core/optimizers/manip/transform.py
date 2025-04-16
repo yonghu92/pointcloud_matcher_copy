@@ -73,3 +73,53 @@ def transform_pc(pc, params, sz=1, fix_rotation_only_on_z=False, regress_only_ro
         return transformed_pc
         
     return transformed_pc.to(pc.device)
+
+def transform_normals(normals, params, sz=1, fix_rotation_only_on_z=False, regress_only_rotation=False):
+    # Extract rotation parameters
+    _, _, _, rx, ry, rz = params
+
+    # Helper function to ensure scalars are tensors
+    def t(value):
+        return torch.tensor(value, dtype=torch.float32, device=normals.device)
+
+    # Rotation matrices
+    def rotation_matrix_x(angle):
+        cos_a, sin_a = torch.cos(angle).to(normals.device), torch.sin(angle).to(normals.device)
+        return torch.stack(
+            [
+                torch.stack([t(1), t(0), t(0)]),
+                torch.stack([t(0), cos_a, -sin_a]),
+                torch.stack([t(0), sin_a, cos_a]),
+            ]
+        ).to(normals.device)
+
+    def rotation_matrix_y(angle):
+        cos_a, sin_a = torch.cos(angle).to(normals.device), torch.sin(angle).to(normals.device)
+        return torch.stack(
+            [
+                torch.stack([cos_a, t(0), sin_a]),
+                torch.stack([t(0), t(1), t(0)]),
+                torch.stack([-sin_a, t(0), cos_a]),
+            ]
+        ).to(normals.device)
+
+    def rotation_matrix_z(angle):
+        cos_a, sin_a = torch.cos(angle).to(normals.device), torch.sin(angle).to(normals.device)
+        return torch.stack(
+            [
+                torch.stack([cos_a, -sin_a, t(0)]),
+                torch.stack([sin_a, cos_a, t(0)]),
+                torch.stack([t(0), t(0), t(1)]),
+            ]
+        ).to(normals.device)
+
+    # Compute rotation matrix
+    if fix_rotation_only_on_z:
+        R = rotation_matrix_y(ry)
+    else:
+        R = rotation_matrix_x(rx) @ rotation_matrix_y(ry) @ rotation_matrix_z(rz)
+
+    # Transform normals using the rotation matrix
+    transformed_normals = normals @ R.T
+
+    return transformed_normals

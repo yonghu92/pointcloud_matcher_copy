@@ -36,7 +36,7 @@ def transform_combine_and_save(
     fix_rotation_only_on_z=False,
     fix_table_object_z=False,
     table_object="MB4",
-    scaling_factor=0.1,
+    scaling_factor=.1,
 ):
     """
     Load, transform, combine multiple meshes, and save to an OBJ file.
