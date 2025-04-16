@@ -160,21 +160,20 @@ def pseudo_3d_renderer(mesh_infos, focal_length, image_size=(500, 500), return_i
     for mesh_path, params, use_y_only in mesh_infos:
         mesh = trimesh.load_mesh(mesh_path)
         mesh.vertices = mesh.vertices * scaling_factor
-        
+
         # Center the mesh
         mesh.vertices = torch.Tensor(mesh.vertices) - torch.Tensor(mesh.vertices).mean(dim=0, keepdim=True)
-
         # Apply pose transformation
-        mesh.vertices = fixtures.get(get_name_from_file(mesh_path), None)._external_transform(
-            torch.Tensor(mesh.vertices).to("cpu"), params.squeeze(), 1.0
-        )
 
 
         transformed_mesh = trimesh.Trimesh(vertices=mesh.vertices, faces=mesh.faces)
         sampled_points = torch.tensor(sample_points_by_density(transformed_mesh, density_per_unit_area=samples_per_mesh), dtype=torch.float32)
+        sampled_points = fixtures.get(get_name_from_file(mesh_path), None)._external_transform(
+            sampled_points, params.squeeze(), 1.0
+        )
         random_color = 1.0 - torch.rand(1, 3) * 0.7
         extended_color = random_color.expand(sampled_points.shape)
-
+        print(f"\n\n{sampled_points=}\n\n{params=}")
         transformed_meshes.append(transformed_mesh)
         try:
             sampled_points_all = torch.cat((sampled_points_all, sampled_points))
@@ -192,7 +191,7 @@ def pseudo_3d_renderer(mesh_infos, focal_length, image_size=(500, 500), return_i
     else:
         apply_depth_to_image(image, u, v, z, colors=colors_all, radius=2)
 
-    return image, u.long(), v.long(), z if return_image else None
+    return image, u, v, z, colors_all, sampled_points_all if return_image else None
 
 import torch
 

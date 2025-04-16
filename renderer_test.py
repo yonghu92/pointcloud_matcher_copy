@@ -59,19 +59,15 @@ print(f"Found srcs: {srcs}")
 mesh_paths = get_sources(srcs)
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-mesh_infos_nofix = [(get_source(x), x, params[x][0].cpu()) for x in srcs]
-mesh_infos = [(path, vals, name != 'MB4') for path, name, vals in mesh_infos_nofix ]
+mesh_infos_nofix = [(get_source(x), x, params[x][0].cpu().requires_grad_(True)) for x in srcs]
+mesh_infos = [(path, vals.requires_grad_(True), name != 'MB4') for path, name, vals in mesh_infos_nofix ]
 print(f"{mesh_infos=}")
 
 from core.renderers.differentiable.silhouette import pseudo_3d_renderer
-from core.renderers.renderer import render_scene_to_image, O3DCamera
 
 focal_length = torch.tensor(2.0, requires_grad=True)
 
 BASE_FOLDER = './renders/'
-# non differentiable renderer
-render_scene_to_image(mesh_infos, O3DCamera(position=[0,20.0,0], up=[0, 0, 1], target=[0,0,0]), output_image_path=BASE_FOLDER+'non_dif_render.png')
-
 # differentiable renderer
 import math
 elevation = 45.0 * math.pi / 180.0  # 45 degrees in radians
@@ -97,7 +93,8 @@ print("\n---------------------")
 print(f"{camera_position.grad=}")
 image.sum().backward()
 print("\n=====================")
-print(f"{camera_position.grad=}")  # Should be non-None and non-zero if gradient flows
+print(f"{camera_position.grad=}") 
+print(f"\n+++++++++++++++\n{[(name, vals.grad) for name, vals, _ in mesh_infos]=}\n\n") # Should be non-None and non-zero if gradient flows
 # Visualize the result
 import matplotlib.pyplot as plt
 
