@@ -136,8 +136,8 @@ PROGRAM = [
     # ClosenessPrior("CF125", stored("MB4"), "Y") * 0.1,
     ClosenessPrior("PH1.5E", stored("MB4"), "Y") * 0.10,
     ClosenessPrior("CP33", "PH1.5E", "Y") * 0.10,
-    OverlapDiscouragePrior(["CP33", "PH1.5E", "CF125", stored("MB4")], "mean", 0.2) * 2.0, # make more general!! add all parts (all the geometry)
-    # # OverlapDiscouragePrior(["PH1.5E", "CF125"], "mean", 0.2) * 2.0,
+    OverlapDiscouragePrior(["CP33", "PH1.5E", "CF125", stored("MB4")], "mean", 0.4) * 2.0, # make more general!! add all parts (all the geometry)
+    # # OverlapDiscouragePrior(["PH1.5E", "CF125"], "mean", 0.2) * 2.0, -- old
     FitAndDontRemovePrior(["CF125", "CP33", "PH1.5E"]),
 ]
 

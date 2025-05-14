@@ -2,12 +2,8 @@ import torch
 import trimesh
 import numpy as np
 import matplotlib.pyplot as plt
-from main import PROGRAM
 from core.optimizers.priors import get_name_from_file
 
-fixtures = [prior for prior in PROGRAM if prior.group == "Fixtures"]
-fixtures_dict = {fixture.pc: fixture for fixture in fixtures}
-fixtures = fixtures_dict
 
 from dataclasses import dataclass
 from numpy.typing import NDArray
@@ -188,11 +184,11 @@ def project_points(points_3d, camera_position, target, up,
     # Step 5: Convert to homogeneous coordinates
     N = points_3d.shape[0]
     ones = torch.ones(N, 1)
-    points_h = torch.cat([points_3d, ones], dim=1)
+    points_h = torch.cat([points_3d, ones.to(points_3d.device)], dim=1)
 
     # Step 6: Apply view and projection
-    cam_space = (view_matrix @ points_h.T).T
-    clip_space = (proj_matrix @ cam_space.T).T
+    cam_space = (view_matrix.to(points_h.device) @ points_h.T).T
+    clip_space = (proj_matrix.to(points_h.device) @ cam_space.T).T
 
     # Step 7: Perspective divide (NDC coordinates in [-1, 1])
     ndc = clip_space[:, :3] / clip_space[:, 3:4]
@@ -205,8 +201,9 @@ def project_points(points_3d, camera_position, target, up,
     return u, v, depth
 
 
-def pseudo_3d_renderer(mesh_infos, focal_length, image_size=(500, 500), return_image=True, samples_per_mesh=10, scaling_factor=0.1,
-                       camera_position=torch.tensor([0.0, 10.0, 0.0]), camera_target=torch.tensor([0.0, 0.0, 0.0]), camera_up=torch.tensor([0.0, 0.0, 1.0]), grayscale=False):
+def pseudo_3d_renderer(mesh_infos, focal_length, fixtures, image_size=(500, 500), return_image=True, samples_per_mesh=10, scaling_factor=0.1,
+                       camera_position=torch.tensor([0.0, 10.0, 0.0]), camera_target=torch.tensor([0.0, 0.0, 0.0]), camera_up=torch.tensor([0.0, 0.0, 1.0]),
+                       light_dirs=torch.tensor([[0, 0, 1], [0, 1, 1], [1, 0, 0]], dtype=torch.float32), light_colors=None, device='cpu'):
     def get_rotation_matrix(params, use_y_only):
         rx, ry, rz = params
         if use_y_only:
@@ -236,16 +233,12 @@ def pseudo_3d_renderer(mesh_infos, focal_length, image_size=(500, 500), return_i
 
             return Rz @ Ry @ Rx
 
-    if grayscale:
-        image = torch.zeros(image_size[1], image_size[0], dtype=torch.float32)
-    else:
-        image = torch.zeros(image_size[1], image_size[0], 3, dtype=torch.float32)
-
+    image = torch.zeros(image_size[1], image_size[0], 3, dtype=torch.float32).to(device)
     transformed_meshes = []
     sampled_points_all = None
     colors_all = None
     i = 0
-    for mesh_path, params, use_y_only in mesh_infos:
+    for mesh_path, params in mesh_infos:
         mesh = trimesh.load_mesh(mesh_path)
         mesh.vertices = mesh.vertices * scaling_factor
 
@@ -266,7 +259,7 @@ def pseudo_3d_renderer(mesh_infos, focal_length, image_size=(500, 500), return_i
             sampled_normals, params.squeeze(), 1.0
         )
 
-        sampled_pnc = torch.cat((sampled_points, torch.Tensor(sampled_pnc['colors']), sampled_normals), dim=1)
+        sampled_pnc = torch.cat((sampled_points, torch.Tensor(sampled_pnc['colors']), sampled_normals), dim=1).to(device)
         transformed_meshes.append(transformed_mesh)
         if i > 0:
             sampled_points_all = torch.cat((sampled_points_all, sampled_pnc))
@@ -274,22 +267,22 @@ def pseudo_3d_renderer(mesh_infos, focal_length, image_size=(500, 500), return_i
             sampled_points_all = sampled_pnc.to(sampled_pnc.device)
         i += 1
     combined_mesh = trimesh.util.concatenate(transformed_meshes)
-    
+    sampled_points_all = sampled_points_all.to(device)
     # Project
-    print(f"{sampled_points_all.shape=}")
+    # print(f"{sampled_points_all.shape=}")
     
-    u, v, z = project_points(sampled_points_all[:, :3], camera_position, camera_target, camera_up, near=0.1, far = 200.0)
+    u, v, z = project_points(sampled_points_all[:, :3], camera_position, camera_target.to(device), camera_up.to(device), near=0.1, far = 200.0)
     u = torch.clamp(u, 0, image_size[0] - 1)
     v = torch.clamp(v, 0, image_size[1] - 1)
     z = z * 0.1
-    image_data = apply_depth_to_image(image, u, v, z, colors=sampled_points_all[:, 3:6], normals=sampled_points_all[:, 6:], radius=2)
+    image_data = apply_depth_to_image(image, u, v, z, colors=sampled_points_all[:, 3:6], normals=sampled_points_all[:, 6:], radius=2, light_dirs=light_dirs, light_colors=light_colors)
 
     return image, image_data if return_image else None
 
 import torch
 import torch
 
-def compute_lambertian_color(normal, albedo, light_dirs=torch.tensor([[0, 0, 1], [0, 1, 1], [1, 0, 0]], dtype=torch.float32), light_colors=None):
+def compute_lambertian_color(normal, albedo, light_dirs=torch.tensor([[0, 0, 1], [0, 1, 1], [1, 0, 0]], dtype=torch.float32), light_colors=None, device='cpu'):
     """
     normal:      (B, 3) tensor
     albedo:      (B, 3) tensor
@@ -308,13 +301,13 @@ def compute_lambertian_color(normal, albedo, light_dirs=torch.tensor([[0, 0, 1],
         light_colors = torch.ones((L, 3), device=normal.device)
 
     # (B, L): dot(normal_b, light_l)
-    dot_prods = torch.matmul(normal, light_dirs.T).clamp(min=0)  # (B, L)
+    dot_prods = torch.matmul(normal.to(device), light_dirs.T.to(device)).clamp(min=0)  # (B, L)
 
     # Expand for broadcasting:
     # dot_prods: (B, L, 1)
     # light_colors: (1, L, 3)
     # albedo: (B, 1, 3)
-    light_contribs = dot_prods.unsqueeze(-1) * light_colors.unsqueeze(0) * albedo.unsqueeze(1)  # (B, L, 3)
+    light_contribs = dot_prods.unsqueeze(-1).to(device) * light_colors.unsqueeze(0).to(device) * albedo.unsqueeze(1).to(device)  # (B, L, 3)
 
     # Sum over all lights
     final_color = light_contribs.sum(dim=1)  # (B, 3)
@@ -322,14 +315,12 @@ def compute_lambertian_color(normal, albedo, light_dirs=torch.tensor([[0, 0, 1],
     return final_color.clamp(0, 1)
 
 
-def apply_depth_to_image(image, u, v, z, colors, normals=None, radius=2, tolerance=1.0):
+def apply_depth_to_image(image, u, v, z, colors, normals=None,  light_dirs=torch.tensor([[0, 0, 1], [0, 1, 1], [1, 0, 0]], dtype=torch.float32), light_colors=None, radius=2, tolerance=1.0):
     h, w, c = image.shape
     device = u.device
 
     # Filter valid depths
     mask = (z > 0) 
-    u = torch.floor(u)
-    v = torch.floor(v)
     u, v, z = u[mask], v[mask], z[mask]
     if normals is not None:
         normals = normals[mask]
@@ -392,9 +383,7 @@ def apply_depth_to_image(image, u, v, z, colors, normals=None, radius=2, toleran
             # Expanding the color tensor only in the correct dimension (the first dimension)
             if normals is not None:
                 normals = torch.nn.functional.normalize(normals, dim=1)
-                print(f"{normals.shape=} \n{colors.shape=} \n{u_flat.shape} \n{v_flat.shape}\n\n")  
-                # normals = torch.abs(normals)
-                colors = compute_lambertian_color(normals, colors)
+                colors = compute_lambertian_color(normals, colors, light_dirs=light_dirs, light_colors=light_colors, device=u.device)
 
             color_expand = colors.unsqueeze(1)  # Shape [N, 1, 3]
             color_expand = color_expand.expand(-1, u_expand.shape[1], -1)  # Shape [N, 25, 3]
@@ -404,7 +393,6 @@ def apply_depth_to_image(image, u, v, z, colors, normals=None, radius=2, toleran
                 color_flat = color_flat[valid_mask]
         else:
             raise ValueError("Colors tensor must have shape [N, 3] where N is the number of points.")
-        print(f"{linear_idx=}\n{u=} \n{v=} \n{z=}")
         u0 = u_flat.floor()
         v0 = v_flat.floor()
         u1 = u0 + 1
@@ -437,74 +425,9 @@ def apply_depth_to_image(image, u, v, z, colors, normals=None, radius=2, toleran
         val11 = color_flat * w11.unsqueeze(1) * depth_flat.unsqueeze(1) / 255.0
 
         # Accumulate into flattened image
-        image_flat.index_add_(0, idx00, val00)
-        image_flat.index_add_(0, idx01, val01)
-        image_flat.index_add_(0, idx10, val10)
-        image_flat.index_add_(0, idx11, val11)
-
-def apply_depth_to_image_grayscale(image, u, v, z, colors=None, radius=2, tolerance=1.0):
-    h, w = image.shape
-    device = u.device
-
-    u = torch.round(u)
-    v = torch.round(v)
-
-    
-    # Filter valid depths
-    mask = (z > 0) | (z < 0)
-    u, v, z = u[mask], v[mask], z[mask]
-    if colors is not None:
-        colors = colors[mask]
-    depth = 1.0 / z
-
-    # Quantize to tolerance grid
-    u_grid = (u / tolerance).round()
-    v_grid = (v / tolerance).round()
-    key = v_grid * w + u_grid
-
-    # Unique keys per spatial cell
-    unique_keys, inverse_indices = torch.unique(key, return_inverse=True)
-    num_keys = unique_keys.shape[0]
-
-    # Get max depth per cell
-    max_depth_per_key = torch.full((num_keys,), -float("inf"), device=device)
-    max_depth_per_key = max_depth_per_key.scatter_reduce(
-        0, inverse_indices, depth, reduce='amax', include_self=False
-    )
-
-    # Keep only points with max depth per cell
-    keep_mask = depth == max_depth_per_key[inverse_indices]
-    u = u[keep_mask]
-    v = v[keep_mask]
-    depth = depth[keep_mask]
-
-    # Create offsets for neighborhood
-    offset_range = torch.arange(-radius, radius + 1, device=device)
-    dy, dx = torch.meshgrid(offset_range, offset_range, indexing="ij")
-    dx = dx.flatten()
-    dy = dy.flatten()
-
-    u_expand = u.unsqueeze(1) + dx
-    v_expand = v.unsqueeze(1) + dy
-    depth_expand = depth.unsqueeze(1).expand_as(u_expand)
-
-    u_flat = u_expand.flatten()
-    v_flat = v_expand.flatten()
-
-    # Mask valid coordinates
-    valid_mask = (u_flat >= 0) & (u_flat < w) & (v_flat >= 0) & (v_flat < h)
-    u_flat = u_flat[valid_mask]
-    v_flat = v_flat[valid_mask]
-    depth_flat = depth.unsqueeze(1).expand_as(u_expand).flatten()
-
-    # Convert to linear indices
-    linear_idx = (v_flat * w + u_flat).long()
-
-    # In-place accumulation on flattened image
-    image_flat = image.view(-1)
-    print(f"{depth_flat=}\n{depth_flat.shape=}")
-    image_flat.index_add_(0, linear_idx, depth_flat) # add the colors as well
-
-    # image is updated in-place
-
-
+        image_flat.index_add_(0, idx00.floor(), val00)
+        image_flat.index_add_(0, idx01.floor(), val01)
+        image_flat.index_add_(0, idx10.floor(), val10)
+        image_flat.index_add_(0, idx11.floor(), val11)
+        image_data = torch.cat((u_flat.unsqueeze(1), v_flat.unsqueeze(1), torch.clamp(color_flat, 0, 1)), dim=1)
+        return image_data
